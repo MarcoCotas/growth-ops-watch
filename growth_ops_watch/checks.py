@@ -681,7 +681,7 @@ def partner_commissions(
                     ),
                     action=(
                         f"Pay the {_brl(owed - paid)} difference with the next payout and update the partner's level "
-                        "in the dashboard. The partner can see this gap on their own dashboard; fix it before they ask."
+                        "in the dashboard. The partner dashboard shows how far they are from the next level, so they may already have seen it."
                     ),
                     evidence=[
                         where_level,
