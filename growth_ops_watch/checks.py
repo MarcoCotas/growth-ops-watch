@@ -1,14 +1,14 @@
 """The six checks. Each one takes plain data plus its settings and returns alerts.
 
 Checks never stop on the first problem: they report everything they find in one
-pass, so the morning report is complete.
+pass, so the morning report is complete. Times in alerts are shown in UTC.
 """
 
 from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 from statistics import median
 
@@ -28,10 +28,15 @@ CHECK_ORDER = [
 class Window:
     start: datetime
     end: datetime  # the "as of" moment; a flow silent until here is still silent
+    full_day: bool = True
 
 
 def _fmt_time(dt: datetime) -> str:
-    return dt.strftime("%H:%M UTC")
+    return dt.astimezone(timezone.utc).strftime("%H:%M UTC")
+
+
+def _fmt_datetime(dt: datetime) -> str:
+    return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
 def _fmt_money(value: Decimal) -> str:
@@ -101,13 +106,14 @@ def consecutive_failures(runs: list[Run], flows: list[Flow], threshold: int) -> 
                 )
 
         for run in flow_runs:
-            if run.failed:
+            if run.failed and not run.recovered:
                 streak.append(run)
-            elif run.status in ("success", "warning"):
+            elif run.recovered or run.status in ("success", "warning"):
+                # a failure that a retry later completed closes the streak like a success
                 if len(streak) >= threshold:
                     emit(ongoing=False)
                 streak = []
-            # waiting / running / canceled: neither breaks nor extends the streak
+            # new / waiting / running / canceled: neither breaks nor extends the streak
         if len(streak) >= threshold:
             emit(ongoing=True)
     return alerts
@@ -117,15 +123,35 @@ def missing_runs(runs: list[Run], flows: list[Flow], window: Window, gap_factor:
     alerts = []
     grouped = _runs_by_flow(runs, flows)
     for flow in flows:
+        label = f"{flow.name} ({flow.source})"
+        flow_runs = grouped.get((flow.source, flow.id), [])
         if flow.interval_minutes <= 0:
-            continue  # event-driven: no schedule, never "silent"
+            # Event-driven: no schedule, so a quiet hour means nothing. A whole day
+            # below the expected minimum can still mean the trigger is dead.
+            if flow.min_runs_per_day and window.full_day and len(flow_runs) < flow.min_runs_per_day:
+                alerts.append(
+                    Alert(
+                        check="missing_runs",
+                        severity=WARNING,
+                        subject=label,
+                        summary=(
+                            f"{len(flow_runs)} runs in the whole day; at least {flow.min_runs_per_day} expected. "
+                            "It has no schedule, so this is the only sign a dead trigger gives."
+                        ),
+                        action="Check the trigger (webhook, watch module) is still connected and receiving events.",
+                        evidence=[r.evidence for r in flow_runs]
+                        or [f"no rows for {flow.source} flow id {flow.id!r} in the inputs"],
+                    )
+                )
+            continue
         interval = timedelta(minutes=flow.interval_minutes)
         allowed = interval * gap_factor
-        label = f"{flow.name} ({flow.source})"
-        times = [r.started_at for r in grouped.get((flow.source, flow.id), [])]
+        times = [r.started_at for r in flow_runs]
         window_len = window.end - window.start
 
         if not times:
+            # Compared with one interval, not interval x gap_factor: the window cannot see
+            # yesterday, so with the gap factor a daily flow could never be caught at all.
             if interval <= window_len:
                 alerts.append(
                     Alert(
@@ -133,8 +159,8 @@ def missing_runs(runs: list[Run], flows: list[Flow], window: Window, gap_factor:
                         severity=CRITICAL,
                         subject=label,
                         summary=(
-                            f"No runs at all between {_fmt_time(window.start)} and {_fmt_time(window.end)}; "
-                            f"it should run every {flow.interval_minutes} minutes."
+                            f"No runs at all between {_fmt_datetime(window.start)} and "
+                            f"{_fmt_datetime(window.end)}; it should run every {flow.interval_minutes} minutes."
                         ),
                         action="Check the flow is active and its trigger or schedule is still attached.",
                         evidence=[f"no rows for {flow.source} flow id {flow.id!r} in the inputs"],
@@ -162,7 +188,7 @@ def missing_runs(runs: list[Run], flows: list[Flow], window: Window, gap_factor:
                             "Find out why the schedule did not fire (paused, deploy, quota) and backfill "
                             "the period it missed."
                         ),
-                        evidence=[_evidence_at(grouped[(flow.source, flow.id)], prev), _evidence_at(grouped[(flow.source, flow.id)], nxt)],
+                        evidence=[_evidence_at(flow_runs, prev), _evidence_at(flow_runs, nxt)],
                     )
                 )
         tail = window.end - times[-1]
@@ -180,7 +206,7 @@ def missing_runs(runs: list[Run], flows: list[Flow], window: Window, gap_factor:
                         "Check whether the flow was switched off or its trigger broke. Nothing has "
                         "errored, so nobody else will notice. Backfill once it runs again."
                     ),
-                    evidence=[grouped[(flow.source, flow.id)][-1].evidence],
+                    evidence=[flow_runs[-1].evidence],
                 )
             )
     return alerts
@@ -201,7 +227,7 @@ def _hours(delta: timedelta) -> str:
 def slow_run(runs: list[Run], flows: list[Flow], factor: float, min_runs: int) -> list[Alert]:
     alerts = []
     for key, flow_runs in _runs_by_flow(runs, flows).items():
-        finished = [r for r in flow_runs if r.duration_seconds is not None and r.status != "waiting"]
+        finished = [r for r in flow_runs if r.duration_seconds is not None and r.status not in ("waiting", "running")]
         if len(finished) < min_runs:
             continue
         med = median(r.duration_seconds for r in finished)
@@ -220,7 +246,7 @@ def slow_run(runs: list[Run], flows: list[Flow], factor: float, min_runs: int) -
                             f"(median of {len(finished)} runs)."
                         ),
                         action=(
-                            "Look at which node was slow. Usually an API rate limit or a much bigger "
+                            "Look at which step was slow. Usually an API rate limit or a much bigger "
                             "batch than normal; check the next runs are not overlapping."
                         ),
                         evidence=[r.evidence],
@@ -246,7 +272,7 @@ def _paid_by_payout(payments: list[Payment]) -> dict[str, list[Payment]]:
     return grouped
 
 
-def duplicate_payout(payments: list[Payment], currency: str) -> list[Alert]:
+def duplicate_payout(payments: list[Payment]) -> list[Alert]:
     alerts = []
     for payout_id, rows in _paid_by_payout(payments).items():
         if payout_id and len(rows) > 1:
@@ -257,7 +283,7 @@ def duplicate_payout(payments: list[Payment], currency: str) -> list[Alert]:
                     severity=CRITICAL,
                     subject=f"payout {payout_id} (partner {rows[0].partner_id})",
                     summary=(
-                        f"Paid {len(rows)} times by the processor; {_fmt_money(extra)} {currency} "
+                        f"Paid {len(rows)} times by the processor; {_fmt_money(extra)} {rows[0].currency} "
                         f"paid more than once."
                     ),
                     action=(
@@ -276,7 +302,6 @@ def payout_unmatched(
     payments: list[Payment],
     min_amount: Decimal,
     critical_amount: Decimal,
-    currency: str,
 ) -> list[Alert]:
     alerts = []
     paid = _paid_by_payout(payments)
@@ -306,6 +331,24 @@ def payout_unmatched(
                     )
                 )
             continue
+        wrong_partner = [r for r in rows if r.partner_id != p.partner_id]
+        if wrong_partner:
+            alerts.append(
+                Alert(
+                    check="payout_unmatched",
+                    severity=CRITICAL,
+                    subject=f"payout {p.payout_id} (partner {p.partner_id})",
+                    summary=(
+                        f"Calculated for partner {p.partner_id}, but the processor paid it to partner "
+                        f"{', '.join(sorted({r.partner_id for r in wrong_partner}))}."
+                    ),
+                    action=(
+                        "Treat it as money sent to the wrong account: ask finance to recall it, pay the "
+                        "right partner, and check how the partner reference got mixed up in the payout file."
+                    ),
+                    evidence=[p.evidence, *(r.evidence for r in wrong_partner)],
+                )
+            )
         first = rows[0]  # duplicates are reported by duplicate_payout
         diff = first.amount - p.amount
         if first.currency != p.currency or abs(diff) > min_amount:
@@ -317,7 +360,9 @@ def payout_unmatched(
                     subject=f"payout {p.payout_id} (partner {p.partner_id})",
                     summary=(
                         f"App calculated {_fmt_money(p.amount)} {p.currency}, processor paid "
-                        f"{_fmt_money(first.amount)} {first.currency} (difference {_fmt_money(diff)})."
+                        f"{_fmt_money(first.amount)} {first.currency}"
+                        + (f" (difference {_fmt_money(diff)})." if first.currency == p.currency else
+                           " (different currencies).")
                     ),
                     action=(
                         "Find which side is right. If the app changed after the payout file was sent, "
@@ -354,48 +399,82 @@ def payout_unmatched(
 def daily_total_mismatch(
     payouts: list[Payout],
     payments: list[Payment],
-    tolerance: Decimal,
-    currency: str,
+    max_unexplained: Decimal,
     min_amount: Decimal = Decimal("50.00"),
 ) -> list[Alert]:
-    calc_total = sum((p.amount for p in payouts), Decimal("0"))
-    paid_rows = [p for p in payments if p.status == "paid"]
-    paid_total = sum((p.amount for p in paid_rows), Decimal("0"))
-    diff = paid_total - calc_total
-    if abs(diff) <= tolerance:
-        return []
+    """Compare the day's totals, one currency at a time.
 
-    # Split the difference into the part the per-payout alerts already explain
-    # and the part made of small differences that stayed below their threshold.
-    per_payout: dict[str, Decimal] = defaultdict(Decimal)
-    for p in payouts:
-        per_payout[p.payout_id] -= p.amount
-    for p in paid_rows:
-        per_payout[p.payout_id] += p.amount
-    explained = sum((d for d in per_payout.values() if abs(d) > min_amount), Decimal("0"))
-    small = [d for d in per_payout.values() if d != 0 and abs(d) <= min_amount]
-    leftover = diff - explained
-    return [
-        Alert(
-            check="daily_total_mismatch",
-            severity=CRITICAL,
-            subject="daily payout total",
-            summary=(
-                f"App calculated {_fmt_money(calc_total)} {currency} across {len(payouts)} payouts; "
-                f"processor paid {_fmt_money(paid_total)} {currency} across {len(paid_rows)} rows. "
-                f"Difference {_fmt_money(diff)} {currency}."
-            ),
-            action=(
-                "Do not approve the next payout run until the rows listed under duplicate_payout and "
-                "payout_unmatched explain this difference. Whatever is left unexplained is below the "
-                "per-row threshold and needs a line by line look."
-            ),
-            evidence=[
-                f"payouts_calculated.csv: {len(payouts)} rows, sum {calc_total}",
-                f"processor_statement.csv: {len(paid_rows)} rows with status=paid, sum {paid_total}",
-                f"explained by the payout alerts above: {_fmt_money(explained)}",
-                f"left over, from {len(small)} payouts each differing by {min_amount} or less: "
-                f"{_fmt_money(leftover)}",
-            ],
+    The gap is split into the part the per-payout alerts already explain and the
+    part left over from differences that stayed below the per-payout threshold.
+    Only a large left over is critical: that is money missing that no other alert
+    points to. Small left overs are normal noise and stay quiet.
+    """
+    paid_rows = [p for p in payments if p.status == "paid"]
+    paid_by_payout = _paid_by_payout(payments)
+    calc_by_id = {p.payout_id: p for p in payouts}
+    alerts = []
+    for currency in sorted({p.currency for p in payouts} | {p.currency for p in paid_rows}):
+        calc = [p for p in payouts if p.currency == currency]
+        paid = [p for p in paid_rows if p.currency == currency]
+        calc_total = sum((p.amount for p in calc), Decimal("0"))
+        paid_total = sum((p.amount for p in paid), Decimal("0"))
+        diff = paid_total - calc_total
+        if diff == 0:
+            continue
+
+        per_payout: dict[str, Decimal] = defaultdict(Decimal)
+        for p in calc:
+            per_payout[p.payout_id] -= p.amount
+        for p in paid:
+            per_payout[p.payout_id] += p.amount
+
+        def alerted(payout_id: str, d: Decimal) -> bool:
+            rows = paid_by_payout.get(payout_id, [])
+            calc_row = calc_by_id.get(payout_id)
+            return (
+                abs(d) > min_amount
+                or len(rows) > 1  # duplicate_payout
+                or (calc_row is not None and any(r.partner_id != calc_row.partner_id for r in rows))
+            )
+
+        explained = sum((d for pid, d in per_payout.items() if d and alerted(pid, d)), Decimal("0"))
+        small = [d for pid, d in per_payout.items() if d and not alerted(pid, d)]
+        leftover = diff - explained
+        if abs(leftover) > max_unexplained:
+            severity = CRITICAL
+            action = (
+                "Do not approve the next payout run. The alerts above do not account for "
+                f"{_fmt_money(leftover)} {currency}: many small differences in the same direction usually "
+                "mean a fee, a rounding rule or an exchange rate changed on one side. Compare a few rows line by line."
+            )
+        elif explained:
+            severity = WARNING
+            action = (
+                "The payout alerts above explain this difference; resolve them and the totals match. "
+                f"The {_fmt_money(leftover)} {currency} left over is within the normal noise "
+                f"({_fmt_money(max_unexplained)} allowed)."
+            )
+        else:
+            continue  # only small noise, within the allowed left over
+        alerts.append(
+            Alert(
+                check="daily_total_mismatch",
+                severity=severity,
+                subject=f"daily payout total ({currency})",
+                summary=(
+                    f"App calculated {_fmt_money(calc_total)} {currency} across {len(calc)} payouts; "
+                    f"processor paid {_fmt_money(paid_total)} {currency} across {len(paid)} rows. "
+                    f"Difference {_fmt_money(diff)} {currency}, of which {_fmt_money(leftover)} is not "
+                    f"explained by any alert above."
+                ),
+                action=action,
+                evidence=[
+                    f"payouts_calculated.csv: {len(calc)} rows in {currency}, sum {calc_total}",
+                    f"processor_statement.csv: {len(paid)} rows in {currency} with status=paid, sum {paid_total}",
+                    f"explained by the payout alerts above: {_fmt_money(explained)}",
+                    f"left over, from {len(small)} payouts each differing by {min_amount} or less: "
+                    f"{_fmt_money(leftover)} (critical above {_fmt_money(max_unexplained)})",
+                ],
+            )
         )
-    ]
+    return alerts

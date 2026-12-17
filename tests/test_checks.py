@@ -122,15 +122,15 @@ def paid(pid, amount, tx="TX-1", status="paid", currency="USD"):
 
 
 def unmatched(payouts, payments):
-    return checks.payout_unmatched(payouts, payments, Decimal("50.00"), Decimal("1000.00"), "USD")
+    return checks.payout_unmatched(payouts, payments, Decimal("50.00"), Decimal("1000.00"))
 
 
 def test_failed_then_paid_is_not_a_duplicate():
-    assert checks.duplicate_payout([paid("A", "10", "T1", "failed"), paid("A", "10", "T2")], "USD") == []
+    assert checks.duplicate_payout([paid("A", "10", "T1", "failed"), paid("A", "10", "T2")]) == []
 
 
 def test_paid_twice_is_a_critical_duplicate():
-    alerts = checks.duplicate_payout([paid("A", "10", "T1"), paid("A", "10", "T2")], "USD")
+    alerts = checks.duplicate_payout([paid("A", "10", "T1"), paid("A", "10", "T2")])
     assert [(a.severity, len(a.evidence)) for a in alerts] == [(CRITICAL, 2)]
 
 
@@ -163,13 +163,74 @@ def test_matching_payouts_are_quiet():
     assert unmatched([payout("A", "100.00"), payout("B", "2500.00")], [paid("A", "100.00", "T1"), paid("B", "2500.00", "T2")]) == []
 
 
-def test_daily_total_within_tolerance_is_quiet_and_over_is_critical():
-    tol = Decimal("1.00")
-    assert checks.daily_total_mismatch([payout("A", "100.00")], [paid("A", "101.00")], tol, "USD") == []
-    alerts = checks.daily_total_mismatch([payout("A", "100.00")], [paid("A", "101.01")], tol, "USD")
+def total(payouts, payments, max_unexplained="50.00"):
+    return checks.daily_total_mismatch(payouts, payments, Decimal(max_unexplained), Decimal("50.00"))
+
+
+def test_daily_total_small_noise_is_quiet():
+    # each row is below the per-payout threshold and the sum stays within max_unexplained
+    payouts = [payout("A", "100.00"), payout("B", "12.50")]
+    assert total(payouts, [paid("A", "99.60", "T1")]) == []
+
+
+def test_daily_total_left_over_at_the_limit_is_quiet_and_above_is_critical():
+    payouts = [payout(f"P{i}", "100.00") for i in range(26)]
+    at_limit = [paid(f"P{i}", "98.00" if i < 25 else "100.00", f"T{i}") for i in range(26)]  # 25 x 2.00 = 50.00
+    assert total(payouts, at_limit) == []
+    over = [paid(f"P{i}", "98.00", f"T{i}") for i in range(25)] + [paid("P25", "97.99", "T25")]
+    alerts = total(payouts, over)
     assert [a.severity for a in alerts] == [CRITICAL]
+    assert "-52.01 is not explained" in alerts[0].summary
+
+
+def test_daily_total_explained_by_payout_alerts_is_a_warning():
+    alerts = total([payout("A", "1840.00"), payout("B", "100.00")], [paid("B", "99.60")])
+    assert [a.severity for a in alerts] == [WARNING]
+
+
+def test_duplicate_below_the_threshold_counts_as_explained():
+    alerts = total([payout("A", "30.00")], [paid("A", "30.00", "T1"), paid("A", "30.00", "T2")], "0.00")
+    assert [a.severity for a in alerts] == [WARNING]
+    assert "explained by the payout alerts above: 30.00" in alerts[0].evidence[2]
+
+
+def test_daily_total_is_per_currency():
+    payouts = [payout("A", "100.00", "USD"), payout("B", "500.00", "BRL")]
+    payments = [paid("A", "100.00", "T1", currency="USD"), paid("B", "400.00", "T2", currency="BRL")]
+    alerts = total(payouts, payments)
+    assert [a.subject for a in alerts] == ["daily payout total (BRL)"]
+    assert "100.00 USD" not in alerts[0].summary
 
 
 def test_daily_total_ignores_failed_rows():
     rows = [paid("A", "100.00", "T1", "failed"), paid("A", "100.00", "T2")]
-    assert checks.daily_total_mismatch([payout("A", "100.00")], rows, Decimal("1.00"), "USD") == []
+    assert total([payout("A", "100.00")], rows, "0.00") == []
+
+
+def test_wrong_partner_is_critical_even_with_the_right_amount():
+    payments = [Payment("TX-1", "A", "P-9999", Decimal("100.00"), "USD", DAY, "paid", "stmt TX-1")]
+    alerts = unmatched([payout("A", "100.00")], payments)
+    assert [a.severity for a in alerts] == [CRITICAL]
+    assert "P-9999" in alerts[0].summary
+
+
+# n8n retries and Make -------------------------------------------------------
+
+def test_failure_completed_by_a_retry_breaks_the_streak():
+    runs = hourly({3: "error", 4: "error", 5: "error", 6: "error"})
+    runs = [Run(r.source, r.flow_id, r.run_id, r.status, r.failed, r.started_at, r.stopped_at, r.evidence,
+                recovered=r.started_at.hour == 4) for r in runs]
+    assert checks.consecutive_failures(runs, FLOWS, threshold=3) == []
+
+
+def test_event_driven_flow_with_too_few_runs_in_a_day_is_a_warning():
+    flow = Flow("make", "4290032", "Emails", 0, min_runs_per_day=1)
+    alerts = checks.missing_runs([], [flow], WINDOW, gap_factor=1.5)
+    assert [a.severity for a in alerts] == [WARNING]
+    partial = checks.Window(start=DAY, end=DAY + timedelta(hours=10), full_day=False)
+    assert checks.missing_runs([], [flow], partial, gap_factor=1.5) == []
+
+
+def test_no_runs_message_shows_dates():
+    alerts = checks.missing_runs([], FLOWS, WINDOW, gap_factor=1.5)
+    assert "2026-12-16 00:00 UTC and 2026-12-17 00:00 UTC" in alerts[0].summary

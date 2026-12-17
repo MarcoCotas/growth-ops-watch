@@ -23,18 +23,35 @@ def headline(alerts: list[Alert]) -> str:
     return f"{crit} critical, {warn} warning."
 
 
-def to_markdown(day: date, window: Window, alerts: list[Alert], sources: list[str]) -> str:
+def coverage(ran: list[str], skipped: list[tuple[str, str]]) -> list[str]:
+    """Which checks ran and which did not, so "no alerts" is never read as more than it is."""
+    lines = [f"Checks run: {', '.join(ran) if ran else 'none'}"]
+    lines += [f"Not run: {check}, {why}" for check, why in skipped]
+    return lines
+
+
+def _all_clear(ran: list[str], skipped: list[tuple[str, str]]) -> str:
+    if skipped:
+        return "No alerts from the checks that ran. Some checks did not run (listed above)."
+    return "No alerts from any check: every flow ran on schedule and the payout totals match."
+
+
+def to_markdown(
+    day: date, window: Window, alerts: list[Alert], sources: list[str],
+    ran: list[str], skipped: list[tuple[str, str]],
+) -> str:
     lines = [
         f"# growth-ops-watch report for {day.isoformat()}",
         "",
-        f"Window checked: {window.start.isoformat()} to {window.end.isoformat()}",
-        f"Sources read: {', '.join(sources)}",
+        f"Window checked: {window.start.isoformat()} to {window.end.isoformat()} (times in alerts are UTC)  ",
+        f"Sources read: {', '.join(sources)}  ",
+        *(f"{line}  " for line in coverage(ran, skipped)),
         "",
         f"**{headline(alerts)}**",
         "",
     ]
     if not alerts:
-        lines.append("Every flow ran on schedule and the payout totals match. Nothing to do.")
+        lines.append(_all_clear(ran, skipped))
         return "\n".join(lines) + "\n"
     lines += ["| # | Severity | Check | About |", "|---|---|---|---|"]
     for i, a in enumerate(alerts, start=1):
@@ -75,7 +92,10 @@ pre { background: #f0f0f0; padding: .6rem; overflow-x: auto; font-size: .8rem; }
 """
 
 
-def to_html(day: date, window: Window, alerts: list[Alert], sources: list[str]) -> str:
+def to_html(
+    day: date, window: Window, alerts: list[Alert], sources: list[str],
+    ran: list[str], skipped: list[tuple[str, str]],
+) -> str:
     e = html.escape
     parts = [
         "<!DOCTYPE html>",
@@ -83,12 +103,14 @@ def to_html(day: date, window: Window, alerts: list[Alert], sources: list[str]) 
         f"<title>growth-ops-watch {day.isoformat()}</title>",
         f"<style>{_CSS}</style></head><body>",
         f"<h1>growth-ops-watch report for {day.isoformat()}</h1>",
-        f'<p class="meta">Window checked: {e(window.start.isoformat())} to {e(window.end.isoformat())}<br>'
-        f"Sources read: {e(', '.join(sources))}</p>",
+        f'<p class="meta">Window checked: {e(window.start.isoformat())} to {e(window.end.isoformat())} '
+        f"(times in alerts are UTC)<br>Sources read: {e(', '.join(sources))}<br>"
+        + "<br>".join(e(line) for line in coverage(ran, skipped))
+        + "</p>",
         f'<p class="headline">{e(headline(alerts))}</p>',
     ]
     if not alerts:
-        parts.append("<p>Every flow ran on schedule and the payout totals match. Nothing to do.</p>")
+        parts.append(f"<p>{e(_all_clear(ran, skipped))}</p>")
     else:
         parts.append("<table><tr><th>#</th><th>Severity</th><th>Check</th><th>About</th></tr>")
         for i, a in enumerate(alerts, start=1):
@@ -111,12 +133,13 @@ def to_html(day: date, window: Window, alerts: list[Alert], sources: list[str]) 
 
 
 def write_reports(
-    out_dir: Path, day: date, window: Window, alerts: list[Alert], sources: list[str]
+    out_dir: Path, day: date, window: Window, alerts: list[Alert], sources: list[str],
+    ran: list[str], skipped: list[tuple[str, str]],
 ) -> tuple[Path, Path]:
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     md_path = out_dir / f"{day.isoformat()}.md"
     html_path = out_dir / f"{day.isoformat()}.html"
-    md_path.write_text(to_markdown(day, window, alerts, sources), encoding="utf-8")
-    html_path.write_text(to_html(day, window, alerts, sources), encoding="utf-8")
+    md_path.write_text(to_markdown(day, window, alerts, sources, ran, skipped), encoding="utf-8", newline="\n")
+    html_path.write_text(to_html(day, window, alerts, sources, ran, skipped), encoding="utf-8", newline="\n")
     return md_path, html_path

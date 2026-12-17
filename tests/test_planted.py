@@ -12,7 +12,9 @@ from growth_ops_watch.engine import infer_date, run_checks, window_for
 def _alerts_for(folder: Path):
     cfg = loaders.load_config(ROOT / "config.toml")
     inputs = loaders.load_inputs(folder)
-    return run_checks(inputs, cfg, window_for(infer_date(inputs)))
+    tz = cfg.report["utc_offset"]
+    day = infer_date(inputs, tz)
+    return run_checks(inputs, cfg, day, window_for(day, tz)).alerts
 
 
 @pytest.mark.parametrize("planted", gen.PLANTED, ids=lambda p: f"{p['check']}-{p['subject']}")
@@ -59,7 +61,7 @@ def test_committed_sample_data_matches_the_generator():
     ]:
         for name, content in gen.build_day(day, planted=planted).items():
             assert norm((folder / name).read_text(encoding="utf-8")) == content, f"{folder / name} is stale"
-    assert norm((ROOT / "data" / "FALHAS_PLANTADAS.md").read_text(encoding="utf-8")) == gen.planted_doc()
+    assert norm((ROOT / "data" / "PLANTED_FAILURES.md").read_text(encoding="utf-8")) == gen.planted_doc()
 
 
 def test_generator_is_deterministic():
@@ -69,7 +71,8 @@ def test_generator_is_deterministic():
 def test_daily_total_splits_explained_and_leftover(planted_dir):
     alert = next(a for a in _alerts_for(planted_dir) if a.check == "daily_total_mismatch")
     text = "\n".join(alert.evidence)
-    # dup +662.95, unpaid -1840.00, mismatch +90.00, stray +320.00 = -767.05 explained
-    assert "explained by the payout alerts above: -767.05" in text
-    # noise: unpaid 12.50 and a 0.40 difference = -12.90 left over
-    assert "left over, from 2 payouts each differing by 50.00 or less: -12.90" in text
+    # dup +763.67, unpaid -1840.00, mismatch +88.00 (90.00 minus the fee), stray +320.00 = -668.33
+    assert "explained by the payout alerts above: -668.33" in text
+    # 27 rows short by the 2.00 fee, plus the noise (0.40 short, 12.50 unpaid) = -66.90
+    assert "left over, from 28 payouts each differing by 50.00 or less: -66.90" in text
+    assert alert.severity == "critical"

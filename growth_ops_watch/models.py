@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
 CRITICAL = "critical"
@@ -15,9 +15,10 @@ class InputError(Exception):
 @dataclass(frozen=True)
 class Flow:
     source: str  # "n8n" or "make"
-    id: str  # n8n workflowId, or the Make scenario name
+    id: str  # n8n workflowId, or the Make scenarioId
     name: str
     interval_minutes: int  # 0 = event-driven, no schedule
+    min_runs_per_day: int = 0  # for event-driven flows: fewer runs than this in a full day is a warning
 
 
 @dataclass(frozen=True)
@@ -30,6 +31,7 @@ class Run:
     started_at: datetime
     stopped_at: datetime | None
     evidence: str  # where this run came from, quoted in alerts
+    recovered: bool = False  # a failed n8n execution that a later retry completed
 
     @property
     def duration_seconds(self) -> float | None:
@@ -45,6 +47,7 @@ class Payout:
     amount: Decimal
     currency: str
     evidence: str
+    period_end: date | None = None
 
 
 @dataclass(frozen=True)

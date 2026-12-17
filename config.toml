@@ -1,8 +1,14 @@
 # growth-ops-watch configuration.
 # Every threshold the checks use lives here, so it can be tuned without touching code.
+# Unknown settings and values of the wrong type stop the run with exit code 2.
 
 [report]
-currency_label = "USD"
+utc_offset = "+00:00"    # where the checked day starts and ends; "-03:00" for a day in Brasilia time
+
+[payouts]
+period_end_days_before = 1    # the batch paid on day D covers the period that ended on D minus this
+checks_after = "12:00"        # the batch is paid around 09:00; before this time the payout checks do not run
+late_payment_grace_hours = 6  # statement rows paid this long after the day ends still count for it
 
 [checks.consecutive_failures]
 enabled = true
@@ -27,44 +33,47 @@ critical_amount = "1000.00" # above this the alert is critical
 
 [checks.daily_total_mismatch]
 enabled = true
-tolerance = "1.00"         # alert when the two daily totals differ by more than this
+max_unexplained = "50.00"  # critical when more than this is missing that no payout alert explains
 
 # The flows the team expects to exist. A flow listed here that never shows up
 # in the data is still checked: that is how a fully silent flow gets caught.
-# interval_minutes = 0 means event-driven (no schedule, never "silent").
+# n8n ids are the workflowId; Make ids are the numeric scenarioId (it survives a rename).
+# interval_minutes = 0 means event-driven (no schedule, never "silent" within the day);
+# min_runs_per_day then sets how many runs a full day should have at least.
 
 [[flows]]
 source = "n8n"
-id = "101"
+id = "kR8vN2pXq4LmT7sA"
 name = "Seller signups to CRM"
 interval_minutes = 60
 
 [[flows]]
 source = "n8n"
-id = "102"
-name = "Partner payouts sync"
+id = "Hc5wJ9tYb3EuF6gZ"
+name = "Marketplace stock sync"
 interval_minutes = 60
 
 [[flows]]
 source = "n8n"
-id = "103"
+id = "pD2xM7kQr9VnW4hS"
 name = "Daily KPI digest"
 interval_minutes = 1440
 
 [[flows]]
 source = "make"
-id = "Shopee orders import"
+id = 4281157
 name = "Shopee orders import"
 interval_minutes = 60
 
 [[flows]]
 source = "make"
-id = "Mercado Livre listings refresh"
+id = 4281163
 name = "Mercado Livre listings refresh"
 interval_minutes = 60
 
 [[flows]]
 source = "make"
-id = "Partner onboarding emails"
+id = 4290032
 name = "Partner onboarding emails"
 interval_minutes = 0
+min_runs_per_day = 1

@@ -2,14 +2,15 @@
 
 Writes two days with a fixed random seed, so the files are identical on every run:
 
-  data/            2026-12-16, with failures planted on purpose (see data/FALHAS_PLANTADAS.md)
+  data/            2026-12-16, with failures planted on purpose (see data/PLANTED_FAILURES.md)
   data/clean_day/  2026-12-15, a normal day that must produce no alerts
 
 Both days also contain noise that must NOT alert: single failures below the
-streak threshold, n8n executions waiting for input, a failed processor attempt
+streak threshold, a failed n8n execution that a retry completed, executions
+waiting for input, a scenario edit in the Make log, a failed processor attempt
 that was retried, and money differences below the thresholds.
 
-Usage:  python scripts/gerar_dados.py [--out data]
+Usage:  python scripts/generate_data.py [--out data]
 """
 
 from __future__ import annotations
@@ -27,6 +28,16 @@ SEED = 42
 PLANTED_DAY = date(2026, 12, 16)
 CLEAN_DAY = date(2026, 12, 15)
 N_PAYOUTS = 40
+FEE = Decimal("2.00")
+FEE_FROM = 11  # planted: payouts from this number on lose FEE at the processor
+
+# n8n 1.x workflow ids are 16 character strings; Make scenario ids are integers.
+WF_SIGNUPS = "kR8vN2pXq4LmT7sA"
+WF_STOCK = "Hc5wJ9tYb3EuF6gZ"
+WF_KPI = "pD2xM7kQr9VnW4hS"
+SC_SHOPEE = 4281157
+SC_MELI = 4281163
+SC_ONBOARDING = 4290032
 
 # Every failure planted in the dirty day. The tests assert that each one is
 # reported with this check and severity, and that nothing else is reported.
@@ -34,20 +45,20 @@ PLANTED = [
     {
         "check": "consecutive_failures",
         "severity": "critical",
-        "subject": "Partner payouts sync (n8n)",
-        "what": "n8n workflow 102 fails at 20:00, 21:00, 22:00 and 23:00 and never recovers.",
+        "subject": "Marketplace stock sync (n8n)",
+        "what": "n8n workflow Marketplace stock sync fails at 20:00, 21:00, 22:00 and 23:00 and never recovers.",
     },
     {
         "check": "consecutive_failures",
         "severity": "warning",
         "subject": "Mercado Livre listings refresh (make)",
-        "what": "Make scenario fails at 03:30, 04:30 and 05:30, then succeeds at 06:30.",
+        "what": "Make scenario fails (status 3) at 03:30, 04:30 and 05:30, then succeeds at 06:30.",
     },
     {
         "check": "missing_runs",
         "severity": "warning",
         "subject": "Seller signups to CRM (n8n)",
-        "what": "n8n workflow 101 has no runs at 10:00, 11:00 and 12:00, then comes back at 13:00.",
+        "what": "n8n workflow Seller signups to CRM has no runs at 10:00, 11:00 and 12:00, then comes back at 13:00.",
     },
     {
         "check": "missing_runs",
@@ -59,7 +70,7 @@ PLANTED = [
         "check": "slow_run",
         "severity": "warning",
         "subject": "Seller signups to CRM (n8n)",
-        "what": "The 15:00 run of n8n workflow 101 takes 30 minutes; its runs normally take 25 to 55 seconds.",
+        "what": "The 15:00 run of Seller signups to CRM takes 30 minutes; its runs normally take 25 to 55 seconds.",
     },
     {
         "check": "duplicate_payout",
@@ -89,18 +100,24 @@ PLANTED = [
         "check": "daily_total_mismatch",
         "severity": "critical",
         "subject": "daily payout total",
-        "what": "Because of the rows above, the day's paid total does not match the calculated total.",
+        "what": (
+            f"From payout {FEE_FROM:03d} on, the processor takes a {FEE} fee off every payment. Each row is "
+            f"only {FEE} short, far below the 50.00 per-payout threshold, so only the daily total can see it: "
+            "together with the noise below, more than 50.00 is missing that no other alert explains."
+        ),
     },
 ]
 
 NOISE = [
-    "n8n workflow 101 fails once at 05:00 and succeeds at 06:00 (one failure, below the streak threshold of 3).",
-    "n8n workflow 102 fails at 03:00 and 04:00 and succeeds at 05:00 (two failures, below the threshold).",
-    "n8n workflow 103 has an execution in status `waiting` at 07:30 (waiting for approval, not a failure).",
-    "Partner onboarding emails (Make) runs only when a partner signs up, so it has long quiet periods. It has no schedule.",
-    "Payout PO-...-003 has a `failed` processor attempt followed by a `paid` retry. Only the paid row counts.",
-    "Payout PO-20261216-030 is calculated as 120.00 and paid as 119.60 (difference 0.40, below the 50.00 threshold).",
-    "Payout PO-20261216-033 (12.50) is calculated but not paid (below the 50.00 threshold).",
+    "Seller signups to CRM fails at 05:00; a retry at 05:12 completes it (n8n sets `retrySuccessId` on the failed execution).",
+    "Marketplace stock sync fails at 03:00 and 04:00 and succeeds at 05:00 (two failures, below the threshold of 3).",
+    "Daily KPI digest has an execution in status `waiting` at 07:30 (waiting for approval, not a failure).",
+    "The Make log of Mercado Livre listings refresh has a `modify` row at 14:12 (someone edited the scenario). It is not an execution.",
+    "Partner onboarding emails (Make) runs only when a partner signs up, so it has long quiet periods. It has no schedule; it only needs one run a day.",
+    "Payout ...-003 has a `failed` processor attempt followed by a `paid` retry. Only the paid row counts.",
+    "Payout ...-030 is calculated as 120.00 and paid as 119.60 (difference 0.40, below the 50.00 threshold).",
+    "Payout ...-033 (12.50) is calculated but not paid (below the 50.00 threshold).",
+    "Together the last two leave 12.90 that no alert explains, below the 50.00 the daily total allows.",
 ]
 
 
@@ -110,7 +127,7 @@ def _utc(day: date, hour: int, minute: int = 0, second: float = 0) -> datetime:
     )
 
 
-def _n8n_ts(dt: datetime | None) -> str | None:
+def _ms_ts(dt: datetime | None) -> str | None:
     if dt is None:
         return None
     return dt.strftime("%Y-%m-%dT%H:%M:%S.") + f"{dt.microsecond // 1000:03d}Z"
@@ -125,17 +142,19 @@ def build_day(day: date, planted: bool, seed: int = SEED) -> dict[str, str]:
     rng = random.Random(f"{seed}-{day.isoformat()}")
 
     # ---- n8n -------------------------------------------------------------
-    n8n = []  # (workflowId, status, start, stop)
+    n8n = []  # (workflowId, status, start, stop, mode)
 
     for h in range(24):
         if planted and h in (10, 11, 12):
             continue  # planted: Seller signups silent for 3 hours
         start = _utc(day, h, 0, rng.uniform(0.2, 90))
-        status = "error" if h == 5 else "success"  # noise: one isolated failure
+        status = "error" if h == 5 else "success"  # noise: one failure, retried below
         dur = rng.uniform(3, 8) if status == "error" else rng.uniform(25, 55)
         if planted and h == 15:
             dur = 1800 + rng.uniform(0, 30)  # planted: slow run
-        n8n.append(("101", status, start, start + timedelta(seconds=dur)))
+        n8n.append((WF_SIGNUPS, status, start, start + timedelta(seconds=dur), "trigger"))
+    retry_start = _utc(day, 5, 12, rng.uniform(0, 30))
+    n8n.append((WF_SIGNUPS, "success", retry_start, retry_start + timedelta(seconds=rng.uniform(25, 55)), "retry"))
 
     for h in range(24):
         start = _utc(day, h, 1, rng.uniform(0.2, 40))
@@ -145,56 +164,74 @@ def build_day(day: date, planted: bool, seed: int = SEED) -> dict[str, str]:
         if planted and h >= 20:
             status = "error"  # planted: failing until the end of the day
         dur = rng.uniform(4, 12) if status == "error" else rng.uniform(60, 120)
-        n8n.append(("102", status, start, start + timedelta(seconds=dur)))
+        n8n.append((WF_STOCK, status, start, start + timedelta(seconds=dur), "trigger"))
 
     start = _utc(day, 7, 0, rng.uniform(0.2, 5))
-    n8n.append(("103", "success", start, start + timedelta(seconds=rng.uniform(180, 240))))
-    n8n.append(("103", "waiting", _utc(day, 7, 30, 2.5), None))  # noise: waiting for approval
+    n8n.append((WF_KPI, "success", start, start + timedelta(seconds=rng.uniform(180, 240)), "trigger"))
+    n8n.append((WF_KPI, "waiting", _utc(day, 7, 30, 2.5), None, "trigger"))  # noise: waiting for approval
 
     n8n.sort(key=lambda r: r[2])
     base_id = 48210 if planted else 47180
     executions = []
-    for i, (wf, status, start, stop) in enumerate(n8n):
+    for i, (wf, status, start, stop, mode) in enumerate(n8n):
         executions.append(
             {
                 "id": str(base_id + i),
                 "finished": status == "success",
-                "mode": "trigger",
+                "mode": mode,
                 "retryOf": None,
                 "retrySuccessId": None,
-                "startedAt": _n8n_ts(start),
-                "stoppedAt": _n8n_ts(stop),
+                "startedAt": _ms_ts(start),
+                "stoppedAt": _ms_ts(stop),
                 "workflowId": wf,
                 "waitTill": None,
                 "status": status,
             }
         )
+    failed = next(e for e in executions if e["workflowId"] == WF_SIGNUPS and e["status"] == "error")
+    retry = next(e for e in executions if e["mode"] == "retry")
+    retry["retryOf"] = failed["id"]
+    failed["retrySuccessId"] = retry["id"]
     executions.reverse()  # the n8n API lists newest first
     n8n_json = json.dumps({"data": executions, "nextCursor": None}, indent=2) + "\n"
 
     # ---- Make ------------------------------------------------------------
-    make = []  # (scenario, status, operations, start)
+    make: dict[int, list] = {SC_SHOPEE: [], SC_MELI: [], SC_ONBOARDING: []}  # scenario -> (start, status, ms, ops, instant)
     for h in range(24):
         if planted and h > 18:
             continue  # planted: Shopee import goes silent after 18:05
-        make.append(("Shopee orders import", "success", rng.randint(200, 900), _utc(day, h, 5, rng.uniform(0, 60))))
+        make[SC_SHOPEE].append((_utc(day, h, 5, rng.uniform(0, 60)), 1, rng.randint(20000, 60000), rng.randint(200, 900), False))
     for h in range(24):
-        status = "error" if planted and h in (3, 4, 5) else "success"
-        ops = rng.randint(1, 4) if status == "error" else rng.randint(400, 1600)
-        make.append(("Mercado Livre listings refresh", status, ops, _utc(day, h, 30, rng.uniform(0, 60))))
+        status = 3 if planted and h in (3, 4, 5) else 1
+        ms = rng.randint(1000, 3000) if status == 3 else rng.randint(30000, 90000)
+        ops = rng.randint(1, 4) if status == 3 else rng.randint(400, 1600)
+        make[SC_MELI].append((_utc(day, h, 30, rng.uniform(0, 60)), status, ms, ops, False))
     for _ in range(9):
-        make.append(
-            ("Partner onboarding emails", "success", rng.randint(3, 8),
-             _utc(day, rng.randint(8, 21), rng.randint(0, 59), rng.uniform(0, 59)))
+        make[SC_ONBOARDING].append(
+            (_utc(day, rng.randint(8, 21), rng.randint(0, 59), rng.uniform(0, 59)), 1,
+             rng.randint(2000, 6000), rng.randint(3, 8), True)
         )
-    make.sort(key=lambda r: r[3])
-    buf = io.StringIO()
-    w = csv.writer(buf, lineterminator="\n")
-    w.writerow(["scenario", "run_id", "status", "operations", "started_at"])
-    run_base = 7700000 if planted else 7600000
-    for i, (scenario, status, ops, start) in enumerate(make):
-        w.writerow([scenario, f"{run_base + i}", status, ops, _iso(start)])
-    make_csv = buf.getvalue()
+    logs_by_scenario = {}
+    for scenario, rows in make.items():
+        logs = []
+        for start, status, ms, ops, instant in rows:
+            logs.append(
+                {
+                    "id": f"{rng.getrandbits(128):032x}",
+                    "type": "auto",
+                    "instant": instant,
+                    "timestamp": _ms_ts(start),
+                    "status": status,
+                    "duration": ms,
+                    "operations": ops,
+                    "transfer": rng.randint(500, 90000),
+                }
+            )
+        if scenario == SC_MELI:  # noise: a scenario edit, not an execution
+            logs.append({"id": f"{rng.getrandbits(128):032x}", "type": "modify", "timestamp": _ms_ts(_utc(day, 14, 12, 7))})
+        logs.sort(key=lambda log: log["timestamp"], reverse=True)  # newest first, like the API
+        logs_by_scenario[str(scenario)] = {"scenarioLogs": logs, "pg": {"sortDir": "desc", "limit": 1000}}
+    make_json = json.dumps(logs_by_scenario, indent=2) + "\n"
 
     # ---- money -----------------------------------------------------------
     tag = day.strftime("%Y%m%d")
@@ -203,11 +240,11 @@ def build_day(day: date, planted: bool, seed: int = SEED) -> dict[str, str]:
     for n in range(1, N_PAYOUTS + 1):
         amount = Decimal(rng.randint(8000, 250000)) / 100
         payouts.append([f"PO-{tag}-{n:03d}", f"P-{1000 + n}", amount])
+    payouts[30 - 1][2] = Decimal("120.00")  # noise
+    payouts[33 - 1][2] = Decimal("12.50")  # noise
     if planted:
         payouts[15 - 1][2] = Decimal("1840.00")
         payouts[22 - 1][2] = Decimal("455.20")
-        payouts[30 - 1][2] = Decimal("120.00")
-        payouts[33 - 1][2] = Decimal("12.50")
 
     calc = io.StringIO()
     w = csv.writer(calc, lineterminator="\n")
@@ -224,13 +261,15 @@ def build_day(day: date, planted: bool, seed: int = SEED) -> dict[str, str]:
             tx += 1
             stmt_rows.append((f"TX-{tx}", pid, partner, amount, pay_time, "failed"))
             pay_time += timedelta(minutes=5)
-        if planted and n in (15, 33):
+        if n == 33 or (planted and n == 15):
             continue  # not paid
         paid_amount = amount
+        if n == 30:
+            paid_amount = Decimal("119.60")  # noise
         if planted and n == 22:
             paid_amount = Decimal("545.20")
-        if planted and n == 30:
-            paid_amount = Decimal("119.60")
+        if planted and n >= FEE_FROM:
+            paid_amount -= FEE
         tx += 1
         stmt_rows.append((f"TX-{tx}", pid, partner, paid_amount, pay_time, "paid"))
         if planted and n == 7:  # duplicate
@@ -249,7 +288,7 @@ def build_day(day: date, planted: bool, seed: int = SEED) -> dict[str, str]:
 
     return {
         "n8n_executions.json": n8n_json,
-        "make_runs.csv": make_csv,
+        "make_scenario_logs.json": make_json,
         "payouts_calculated.csv": calc.getvalue(),
         "processor_statement.csv": stmt.getvalue(),
     }
@@ -257,9 +296,9 @@ def build_day(day: date, planted: bool, seed: int = SEED) -> dict[str, str]:
 
 def planted_doc() -> str:
     lines = [
-        "# FALHAS_PLANTADAS (planted failures)",
+        "# Planted failures",
         "",
-        f"Generated by `scripts/gerar_dados.py` (seed {SEED}). Do not edit by hand; rerun the script.",
+        f"Generated by `scripts/generate_data.py` (seed {SEED}). Do not edit by hand; rerun the script.",
         "",
         f"The files in `data/` describe {PLANTED_DAY.isoformat()}. The failures below were put there on",
         "purpose. `tests/test_planted.py` checks that each one is reported with the check and severity",
@@ -300,7 +339,7 @@ def main() -> None:
     out = Path(args.out)
     write_day(out, build_day(PLANTED_DAY, planted=True))
     write_day(out / "clean_day", build_day(CLEAN_DAY, planted=False))
-    (out / "FALHAS_PLANTADAS.md").write_text(planted_doc(), encoding="utf-8", newline="\n")
+    (out / "PLANTED_FAILURES.md").write_text(planted_doc(), encoding="utf-8", newline="\n")
     print(f"Wrote {PLANTED_DAY} (planted failures) to {out}/ and {CLEAN_DAY} (clean) to {out / 'clean_day'}/")
 
 

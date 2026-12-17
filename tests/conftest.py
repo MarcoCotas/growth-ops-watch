@@ -10,7 +10,7 @@ sys.path.insert(0, str(ROOT))
 
 
 def _load_generator():
-    spec = importlib.util.spec_from_file_location("gerar_dados", ROOT / "scripts" / "gerar_dados.py")
+    spec = importlib.util.spec_from_file_location("generate_data", ROOT / "scripts" / "generate_data.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

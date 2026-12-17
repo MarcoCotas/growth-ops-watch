@@ -10,10 +10,10 @@ CONFIG = str(ROOT / "config.toml")
 
 
 def test_missing_input_file_exits_2(planted_dir, tmp_path, capsys):
-    (planted_dir / "make_runs.csv").unlink()
+    (planted_dir / "make_scenario_logs.json").unlink()
     code = cli.main(["--data", str(planted_dir), "--config", CONFIG, "--out", str(tmp_path / "out")])
     assert code == 2
-    assert "make_runs.csv" in capsys.readouterr().err
+    assert "make_scenario_logs.json" in capsys.readouterr().err
 
 
 def test_missing_data_folder_exits_2(tmp_path):
@@ -67,7 +67,9 @@ def test_disabling_a_check_in_config(planted_dir, config_path, tmp_path, capsys)
     assert anchor in text
     config_path.write_text(text.replace(anchor, "[checks.slow_run]\nenabled = false"), encoding="utf-8")
     cli.main(["--data", str(planted_dir), "--config", str(config_path), "--out", str(tmp_path / "out")])
-    assert "slow_run" not in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "] slow_run" not in out
+    assert "Not run: slow_run, disabled in config.toml" in out
 
 
 def test_reports_are_written_with_evidence(planted_dir, tmp_path):

@@ -1,79 +1,116 @@
-"""Run every enabled check over one day of inputs."""
+"""Pick the day, the rows that belong to it, and run every enabled check."""
 
 from __future__ import annotations
 
-from datetime import date, datetime, time, timedelta, timezone
-from decimal import Decimal
+from collections import Counter
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta, tzinfo
 
 from . import checks
-from .loaders import Config, Inputs, InputError
-from .models import CRITICAL, Alert
+from .loaders import Config, Inputs
+from .models import CRITICAL, Alert, InputError
 
 SEVERITY_RANK = {CRITICAL: 0, "warning": 1}
+MONEY_CHECKS = ("duplicate_payout", "payout_unmatched", "daily_total_mismatch")
 
 
-def infer_date(inputs: Inputs) -> date:
+@dataclass
+class Result:
+    alerts: list[Alert]
+    ran: list[str] = field(default_factory=list)
+    skipped: list[tuple[str, str]] = field(default_factory=list)  # (check, why)
+
+
+def infer_date(inputs: Inputs, tz: tzinfo) -> date:
+    """The day with the most runs. An export of "the last 24 hours" usually spills a few
+    runs into the next or previous day, so the latest run alone is not a safe guide."""
     if not inputs.runs:
         raise InputError("no runs in the inputs and no --date given; cannot tell which day to check")
-    return max(r.started_at for r in inputs.runs).astimezone(timezone.utc).date()
+    counts = Counter(r.started_at.astimezone(tz).date() for r in inputs.runs)
+    return max(counts, key=lambda d: (counts[d], d))
 
 
-def window_for(day: date, as_of: datetime | None = None) -> checks.Window:
-    start = datetime.combine(day, time(0, 0), tzinfo=timezone.utc)
+def window_for(day: date, tz: tzinfo, as_of: datetime | None = None) -> checks.Window:
+    start = datetime.combine(day, time(0, 0), tzinfo=tz)
     end = start + timedelta(days=1)
-    if as_of is not None and start < as_of < end:
+    if as_of is not None:
+        if not start < as_of <= end:
+            raise InputError(
+                f"--as-of {as_of.isoformat()} is outside the day checked "
+                f"({start.isoformat()} to {end.isoformat()})"
+            )
         end = as_of
-    return checks.Window(start=start, end=end)
+    return checks.Window(start=start, end=end, full_day=end == start + timedelta(days=1))
 
 
-def _setting(cfg: Config, check: str, key: str, default):
-    return cfg.checks.get(check, {}).get(key, default)
+def payout_rows(inputs: Inputs, cfg: Config, day: date, window: checks.Window):
+    """The payouts in the day's batch and the statement rows that settle it.
+
+    The batch is every calculated payout whose period ended `period_end_days_before`
+    the checked day. Statement rows count when they were paid inside the window
+    (plus a grace period for late retries) and either belong to the batch or to no
+    calculated payout at all. Rows for other batches are left to that batch's day.
+    """
+    period_end = day - timedelta(days=cfg.payouts["period_end_days_before"])
+    batch = [p for p in inputs.payouts if p.period_end == period_end]
+    batch_ids = {p.payout_id for p in batch}
+    known_ids = {p.payout_id for p in inputs.payouts}
+    until = window.end
+    if window.full_day:
+        until += timedelta(hours=cfg.payouts["late_payment_grace_hours"])
+    payments = [
+        p for p in inputs.payments
+        if window.start <= p.paid_at < until and (p.payout_id in batch_ids or p.payout_id not in known_ids)
+    ]
+    return batch, payments, period_end
 
 
-def _enabled(cfg: Config, check: str) -> bool:
-    return bool(_setting(cfg, check, "enabled", True))
-
-
-def run_checks(inputs: Inputs, cfg: Config, window: checks.Window, currency: str = "USD") -> list[Alert]:
+def run_checks(inputs: Inputs, cfg: Config, day: date, window: checks.Window) -> Result:
     runs = [r for r in inputs.runs if window.start <= r.started_at < window.end]
     flows = cfg.flows
-    alerts: list[Alert] = []
+    result = Result(alerts=[])
+    alerts = result.alerts
 
-    if _enabled(cfg, "consecutive_failures"):
-        alerts += checks.consecutive_failures(
-            runs, flows, threshold=int(_setting(cfg, "consecutive_failures", "threshold", 3))
-        )
-    if _enabled(cfg, "missing_runs"):
-        alerts += checks.missing_runs(
-            runs, flows, window, gap_factor=float(_setting(cfg, "missing_runs", "gap_factor", 1.5))
-        )
-    if _enabled(cfg, "slow_run"):
+    def wanted(check: str) -> bool:
+        if not cfg.enabled(check):
+            result.skipped.append((check, "disabled in config.toml"))
+            return False
+        result.ran.append(check)
+        return True
+
+    if wanted("consecutive_failures"):
+        alerts += checks.consecutive_failures(runs, flows, threshold=cfg.setting("consecutive_failures", "threshold"))
+    if wanted("missing_runs"):
+        alerts += checks.missing_runs(runs, flows, window, gap_factor=cfg.setting("missing_runs", "gap_factor"))
+    if wanted("slow_run"):
         alerts += checks.slow_run(
-            runs,
-            flows,
-            factor=float(_setting(cfg, "slow_run", "factor", 3.0)),
-            min_runs=int(_setting(cfg, "slow_run", "min_runs", 5)),
-        )
-    if _enabled(cfg, "duplicate_payout"):
-        alerts += checks.duplicate_payout(inputs.payments, currency)
-    if _enabled(cfg, "payout_unmatched"):
-        alerts += checks.payout_unmatched(
-            inputs.payouts,
-            inputs.payments,
-            min_amount=Decimal(str(_setting(cfg, "payout_unmatched", "min_amount", "50.00"))),
-            critical_amount=Decimal(str(_setting(cfg, "payout_unmatched", "critical_amount", "1000.00"))),
-            currency=currency,
-        )
-    if _enabled(cfg, "daily_total_mismatch"):
-        alerts += checks.daily_total_mismatch(
-            inputs.payouts,
-            inputs.payments,
-            tolerance=Decimal(str(_setting(cfg, "daily_total_mismatch", "tolerance", "1.00"))),
-            currency=currency,
-            min_amount=Decimal(str(_setting(cfg, "payout_unmatched", "min_amount", "50.00"))),
+            runs, flows,
+            factor=cfg.setting("slow_run", "factor"),
+            min_runs=cfg.setting("slow_run", "min_runs"),
         )
 
-    alerts.sort(
-        key=lambda a: (SEVERITY_RANK.get(a.severity, 9), checks.CHECK_ORDER.index(a.check), a.subject)
-    )
-    return alerts
+    batch_due = datetime.combine(day, cfg.payouts["checks_after"], tzinfo=window.start.tzinfo)
+    if window.end < batch_due:
+        why = f"the payout batch is not checked before {cfg.payouts['checks_after'].strftime('%H:%M')} (config [payouts] checks_after)"
+        for check in MONEY_CHECKS:
+            result.skipped.append((check, why if cfg.enabled(check) else "disabled in config.toml"))
+    else:
+        payouts, payments, _ = payout_rows(inputs, cfg, day, window)
+        min_amount = cfg.setting("payout_unmatched", "min_amount")
+        if wanted("duplicate_payout"):
+            alerts += checks.duplicate_payout(payments)
+        if wanted("payout_unmatched"):
+            alerts += checks.payout_unmatched(
+                payouts, payments,
+                min_amount=min_amount,
+                critical_amount=cfg.setting("payout_unmatched", "critical_amount"),
+            )
+        if wanted("daily_total_mismatch"):
+            alerts += checks.daily_total_mismatch(
+                payouts, payments,
+                max_unexplained=cfg.setting("daily_total_mismatch", "max_unexplained"),
+                min_amount=min_amount,
+            )
+
+    alerts.sort(key=lambda a: (SEVERITY_RANK.get(a.severity, 9), checks.CHECK_ORDER.index(a.check), a.subject))
+    return result

@@ -12,35 +12,199 @@ from __future__ import annotations
 import csv
 import json
 import tomllib
-from dataclasses import dataclass
-from datetime import datetime
+from dataclasses import dataclass, field
+from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from .models import Flow, InputError, Payment, Payout, Run
 
 N8N_FILE = "n8n_executions.json"
-MAKE_FILE = "make_runs.csv"
+MAKE_FILE = "make_scenario_logs.json"
 CALCULATED_FILE = "payouts_calculated.csv"
 STATEMENT_FILE = "processor_statement.csv"
 
-# n8n execution statuses. "error" and "crashed" are failures; "waiting",
-# "running" and "canceled" are neither failure nor success.
-N8N_STATUSES = {"success", "error", "crashed", "waiting", "running", "canceled"}
-N8N_FAILED = {"error", "crashed"}
-# Make run statuses. "warning" means the scenario finished with warnings.
-MAKE_STATUSES = {"success", "warning", "error"}
+# Every n8n execution status (ExecutionStatusList in the n8n source).
+# "error", "crashed" and "unknown" are failures; "new", "waiting", "running"
+# and "canceled" are neither failure nor success.
+N8N_STATUSES = {"success", "error", "crashed", "unknown", "new", "waiting", "running", "canceled"}
+N8N_FAILED = {"error", "crashed", "unknown"}
+
+# Make scenario log status codes: 1 success, 2 warning, 3 error. Executions still
+# running or parked have no status, only a displayStatus or an eventType.
+MAKE_STATUS_CODES = {1: "success", 2: "warning", 3: "error"}
 MAKE_FAILED = {"error"}
+
+STATEMENT_STATUSES = {"paid", "failed", "reversed", "pending"}
+
+
+# --- config ---------------------------------------------------------------
+
+
+def _pos_int(value):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 1:
+        raise ValueError("expected a whole number of 1 or more")
+    return value
+
+
+def _non_neg_int(value):
+    if isinstance(value, bool) or not isinstance(value, int) or value < 0:
+        raise ValueError("expected a whole number of 0 or more")
+    return value
+
+
+def _pos_float(value):
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not value > 0:
+        raise ValueError("expected a number above 0")
+    return float(value)
+
+
+def _money_setting(value):
+    if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+        raise ValueError("expected an amount such as \"50.00\"")
+    return parse_money(str(value), "value")
+
+
+def _bool(value):
+    if not isinstance(value, bool):
+        raise ValueError("expected true or false")
+    return value
+
+
+def _clock(value):
+    try:
+        return time.fromisoformat(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("expected a time such as \"12:00\"") from exc
+
+
+def _utc_offset(value):
+    try:
+        offset = datetime.fromisoformat(f"2000-01-01T00:00:00{value}").utcoffset()
+    except (TypeError, ValueError) as exc:
+        raise ValueError("expected an offset such as \"+00:00\" or \"-03:00\"") from exc
+    if offset is None:
+        raise ValueError("expected an offset such as \"+00:00\" or \"-03:00\"")
+    return timezone(offset)
+
+
+# check name -> {setting: (parser, default)}. "enabled" is added to every check.
+CHECK_SETTINGS = {
+    "consecutive_failures": {"threshold": (_pos_int, 3)},
+    "missing_runs": {"gap_factor": (_pos_float, 1.5)},
+    "slow_run": {"factor": (_pos_float, 3.0), "min_runs": (_pos_int, 5)},
+    "duplicate_payout": {},
+    "payout_unmatched": {"min_amount": (_money_setting, "50.00"), "critical_amount": (_money_setting, "1000.00")},
+    "daily_total_mismatch": {"max_unexplained": (_money_setting, "50.00")},
+}
+SECTION_SETTINGS = {
+    "report": {"utc_offset": (_utc_offset, "+00:00")},
+    "payouts": {
+        "period_end_days_before": (_non_neg_int, 1),
+        "checks_after": (_clock, "12:00"),
+        "late_payment_grace_hours": (_non_neg_int, 6),
+    },
+}
 
 
 @dataclass
 class Config:
     flows: list[Flow]
-    checks: dict
-    report: dict
+    checks: dict = field(default_factory=dict)  # check -> {setting: parsed value}
+    report: dict = field(default_factory=dict)
+    payouts: dict = field(default_factory=dict)
+
+    def setting(self, check: str, key: str):
+        return self.checks[check][key]
+
+    def enabled(self, check: str) -> bool:
+        return self.checks[check]["enabled"]
 
 
-def parse_time(value: str, where: str) -> datetime:
+def _parse_section(raw: dict, schema: dict, where: str) -> dict:
+    if not isinstance(raw, dict):
+        raise InputError(f"config [{where}] must be a table")
+    unknown = sorted(set(raw) - set(schema))
+    if unknown:
+        raise InputError(f"config [{where}]: unknown setting {unknown[0]!r}")
+    parsed = {}
+    for key, (parser, default) in schema.items():
+        value = raw.get(key, default)
+        try:
+            parsed[key] = parser(value)
+        except (ValueError, InputError) as exc:
+            raise InputError(f"config [{where}] {key} = {value!r}: {exc}") from exc
+    return parsed
+
+
+def _parse_flow(i: int, f) -> Flow:
+    where = f"config flow #{i}"
+    if not isinstance(f, dict):
+        raise InputError(f"{where} must be a table")
+    unknown = sorted(set(f) - {"source", "id", "name", "interval_minutes", "min_runs_per_day"})
+    if unknown:
+        raise InputError(f"{where}: unknown setting {unknown[0]!r}")
+    if f.get("source") not in ("n8n", "make"):
+        raise InputError(f"{where}: source must be \"n8n\" or \"make\", got {f.get('source')!r}")
+    flow_id = f.get("id")
+    if isinstance(flow_id, bool) or not isinstance(flow_id, (str, int)) or str(flow_id) == "":
+        raise InputError(f"{where}: missing id")
+    if f["source"] == "make" and not str(flow_id).isdigit():
+        raise InputError(f"{where}: a Make id is the numeric scenarioId, got {flow_id!r}")
+    try:
+        interval = _non_neg_int(f.get("interval_minutes", 0))
+        min_runs = _non_neg_int(f.get("min_runs_per_day", 0))
+    except ValueError as exc:
+        raise InputError(f"{where}: interval_minutes and min_runs_per_day: {exc}") from exc
+    return Flow(
+        source=f["source"],
+        id=str(flow_id),
+        name=str(f.get("name", flow_id)),
+        interval_minutes=interval,
+        min_runs_per_day=min_runs,
+    )
+
+
+def load_config(path: Path) -> Config:
+    try:
+        raw = tomllib.loads(Path(path).read_text(encoding="utf-8-sig"))
+    except FileNotFoundError as exc:
+        raise InputError(f"config not found: {path}") from exc
+    except tomllib.TOMLDecodeError as exc:
+        raise InputError(f"config is not valid TOML: {exc}") from exc
+    unknown = sorted(set(raw) - {"flows", "checks", *SECTION_SETTINGS})
+    if unknown:
+        raise InputError(f"config: unknown section {unknown[0]!r}")
+
+    flows = [_parse_flow(i, f) for i, f in enumerate(raw.get("flows", []), start=1)]
+    seen = set()
+    for f in flows:
+        if (f.source, f.id) in seen:
+            raise InputError(f"config: flow {f.source} {f.id!r} is listed twice")
+        seen.add((f.source, f.id))
+
+    raw_checks = raw.get("checks", {})
+    if not isinstance(raw_checks, dict):
+        raise InputError("config [checks] must be a table")
+    unknown = sorted(set(raw_checks) - set(CHECK_SETTINGS))
+    if unknown:
+        raise InputError(f"config: unknown check {unknown[0]!r}")
+    checks = {
+        name: _parse_section(
+            raw_checks.get(name, {}), {"enabled": (_bool, True), **schema}, f"checks.{name}"
+        )
+        for name, schema in CHECK_SETTINGS.items()
+    }
+    sections = {
+        name: _parse_section(raw.get(name, {}), schema, name) for name, schema in SECTION_SETTINGS.items()
+    }
+    return Config(flows=flows, checks=checks, **sections)
+
+
+# --- values ---------------------------------------------------------------
+
+
+def parse_time(value, where: str) -> datetime:
     try:
         dt = datetime.fromisoformat(value.replace("Z", "+00:00"))
     except (ValueError, AttributeError) as exc:
@@ -50,42 +214,47 @@ def parse_time(value: str, where: str) -> datetime:
     return dt
 
 
-def parse_money(value: str, where: str) -> Decimal:
+def parse_date(value, where: str) -> date:
     try:
-        return Decimal(value)
-    except (InvalidOperation, TypeError) as exc:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError) as exc:
+        raise InputError(f"{where}: bad date {value!r}") from exc
+
+
+def parse_money(value, where: str) -> Decimal:
+    try:
+        amount = Decimal(value)
+    except (InvalidOperation, TypeError, ValueError) as exc:
         raise InputError(f"{where}: bad amount {value!r}") from exc
+    if not amount.is_finite():
+        raise InputError(f"{where}: bad amount {value!r}")
+    if amount < 0:
+        raise InputError(f"{where}: negative amount {value!r}")
+    return amount
 
 
-def load_config(path: Path) -> Config:
+# --- files ----------------------------------------------------------------
+
+
+def _read_text(path: Path) -> str:
+    if not path.exists():
+        raise InputError(f"input file missing: {path}")
     try:
-        raw = tomllib.loads(Path(path).read_text(encoding="utf-8"))
-    except FileNotFoundError as exc:
-        raise InputError(f"config not found: {path}") from exc
-    except tomllib.TOMLDecodeError as exc:
-        raise InputError(f"config is not valid TOML: {exc}") from exc
-    flows = []
-    for i, f in enumerate(raw.get("flows", []), start=1):
-        try:
-            flows.append(
-                Flow(
-                    source=str(f["source"]),
-                    id=str(f["id"]),
-                    name=str(f.get("name", f["id"])),
-                    interval_minutes=int(f.get("interval_minutes", 0)),
-                )
-            )
-        except (KeyError, ValueError) as exc:
-            raise InputError(f"config flow #{i} is missing source or id") from exc
-    return Config(flows=flows, checks=raw.get("checks", {}), report=raw.get("report", {}))
+        return path.read_text(encoding="utf-8-sig")  # -sig: files saved by Excel start with a BOM
+    except UnicodeDecodeError as exc:
+        raise InputError(f"{path.name} is not UTF-8 text: {exc}") from exc
+
+
+def _read_json(path: Path):
+    try:
+        return json.loads(_read_text(path))
+    except json.JSONDecodeError as exc:
+        raise InputError(f"{path.name} is not valid JSON: {exc}") from exc
 
 
 def _read_csv(path: Path, required: list[str]) -> list[tuple[int, dict, str]]:
     """Return (line number, row dict, raw line) for every data row."""
-    if not path.exists():
-        raise InputError(f"input file missing: {path}")
-    text = path.read_text(encoding="utf-8")
-    lines = text.splitlines()
+    lines = _read_text(path).splitlines()
     if not lines:
         raise InputError(f"input file is empty: {path}")
     reader = csv.DictReader(lines)
@@ -102,17 +271,20 @@ def _read_csv(path: Path, required: list[str]) -> list[tuple[int, dict, str]]:
 
 
 def load_n8n(path: Path) -> list[Run]:
-    if not path.exists():
-        raise InputError(f"input file missing: {path}")
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except json.JSONDecodeError as exc:
-        raise InputError(f"{path.name} is not valid JSON: {exc}") from exc
+    """Read one response of the n8n public API, GET /api/v1/executions."""
+    payload = _read_json(path)
     items = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(items, list):
         raise InputError(f"{path.name}: expected an object with a 'data' list (n8n API shape)")
+    if payload.get("nextCursor"):
+        raise InputError(
+            f"{path.name}: nextCursor is set, so this is only one page of executions. "
+            "Fetch every page (pass the cursor back until it is null) before running the checks."
+        )
     runs = []
-    for item in items:
+    for n, item in enumerate(items):
+        if not isinstance(item, dict):
+            raise InputError(f"{path.name}: item {n} in 'data' is not an object")
         ex_id = str(item.get("id", "?"))
         where = f"{path.name} execution {ex_id}"
         status = item.get("status")
@@ -121,44 +293,92 @@ def load_n8n(path: Path) -> list[Run]:
         if "workflowId" not in item or "startedAt" not in item:
             raise InputError(f"{where}: missing workflowId or startedAt")
         stopped = item.get("stoppedAt")
+        failed = status in N8N_FAILED
+        retry_ok = item.get("retrySuccessId")
         runs.append(
             Run(
                 source="n8n",
                 flow_id=str(item["workflowId"]),
                 run_id=ex_id,
                 status=status,
-                failed=status in N8N_FAILED,
+                failed=failed,
                 started_at=parse_time(item["startedAt"], where),
                 stopped_at=parse_time(stopped, where) if stopped else None,
                 evidence=(
                     f"{where}: workflowId={item['workflowId']} status={status} "
                     f"startedAt={item['startedAt']} stoppedAt={stopped}"
+                    + (f" retrySuccessId={retry_ok}" if retry_ok else "")
+                    + (f" retryOf={item['retryOf']}" if item.get("retryOf") else "")
                 ),
+                recovered=failed and bool(retry_ok),
             )
         )
     return runs
 
 
 def load_make(path: Path) -> list[Run]:
-    rows = _read_csv(path, ["scenario", "run_id", "status", "operations", "started_at"])
+    """Read the Make API scenario logs, GET /api/v2/scenarios/{scenarioId}/logs.
+
+    The file holds one API response per scenario: {"<scenarioId>": {"scenarioLogs": [...], "pg": {...}}}.
+    Rows that are not executions (for example type "modify", a scenario edit) carry no status and
+    are skipped. The log timestamp is read as the start of the execution and duration (ms) as its length.
+    """
+    payload = _read_json(path)
+    if not isinstance(payload, dict):
+        raise InputError(f"{path.name}: expected an object keyed by scenarioId")
     runs = []
-    for line_no, row, raw in rows:
-        where = f"{path.name} line {line_no}"
-        status = row["status"]
-        if status not in MAKE_STATUSES:
-            raise InputError(f"{where}: unknown status {status!r}")
-        runs.append(
-            Run(
-                source="make",
-                flow_id=row["scenario"],
-                run_id=row["run_id"],
-                status=status,
-                failed=status in MAKE_FAILED,
-                started_at=parse_time(row["started_at"], where),
-                stopped_at=None,  # the Make log has no end time
-                evidence=f"{where}: {raw}",
+    for scenario_id, response in payload.items():
+        if not str(scenario_id).isdigit():
+            raise InputError(f"{path.name}: key {scenario_id!r} is not a numeric scenarioId")
+        logs = response.get("scenarioLogs") if isinstance(response, dict) else None
+        if not isinstance(logs, list):
+            raise InputError(f"{path.name} scenario {scenario_id}: expected a 'scenarioLogs' list (Make API shape)")
+        limit = (response.get("pg") or {}).get("limit")
+        if isinstance(limit, int) and len(logs) >= limit:
+            raise InputError(
+                f"{path.name} scenario {scenario_id}: {len(logs)} logs with pg.limit {limit}, so there may be "
+                "more pages. Fetch them all (pg[last]) before running the checks."
             )
-        )
+        for n, log in enumerate(logs):
+            if not isinstance(log, dict):
+                raise InputError(f"{path.name} scenario {scenario_id}: log {n} is not an object")
+            log_id = str(log.get("id", "?"))
+            where = f"{path.name} scenario {scenario_id} log {log_id}"
+            if "status" in log:
+                status = MAKE_STATUS_CODES.get(log["status"])
+                if status is None:
+                    raise InputError(f"{where}: unknown status {log['status']!r}")
+            elif log.get("displayStatus") == "RUNNING":
+                status = "running"
+            elif log.get("displayStatus") == "WAITING" or log.get("eventType") == "EXECUTION_PAUSED":
+                status = "waiting"
+            else:
+                continue  # not an execution (scenario edit, activation and so on)
+            if "timestamp" not in log:
+                raise InputError(f"{where}: missing timestamp")
+            started = parse_time(log["timestamp"], where)
+            duration = log.get("duration")
+            if status in ("running", "waiting"):
+                stopped = None
+            elif isinstance(duration, (int, float)) and not isinstance(duration, bool) and duration >= 0:
+                stopped = started + timedelta(milliseconds=duration)
+            else:
+                raise InputError(f"{where}: finished execution without a valid duration ({duration!r})")
+            runs.append(
+                Run(
+                    source="make",
+                    flow_id=str(scenario_id),
+                    run_id=log_id,
+                    status=status,
+                    failed=status in MAKE_FAILED,
+                    started_at=started,
+                    stopped_at=stopped,
+                    evidence=(
+                        f"{where}: status={log.get('status', log.get('displayStatus'))} "
+                        f"timestamp={log['timestamp']} duration={duration}ms operations={log.get('operations')}"
+                    ),
+                )
+            )
     return runs
 
 
@@ -177,6 +397,7 @@ def load_calculated(path: Path) -> list[Payout]:
                 amount=parse_money(row["amount"], where),
                 currency=row["currency"],
                 evidence=f"{where}: {raw}",
+                period_end=parse_date(row["period_end"], where),
             )
         )
     return payouts
@@ -190,6 +411,8 @@ def load_statement(path: Path) -> list[Payment]:
     payments = []
     for line_no, row, raw in rows:
         where = f"{path.name} line {line_no}"
+        if row["status"] not in STATEMENT_STATUSES:
+            raise InputError(f"{where}: unknown status {row['status']!r} (expected one of {sorted(STATEMENT_STATUSES)})")
         payments.append(
             Payment(
                 transaction_id=row["transaction_id"],
