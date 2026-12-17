@@ -2,3 +2,8 @@ __pycache__/
 *.pyc
 .pytest_cache/
 alerts/
+# local n8n API key (growth_ops_watch.n8n_api); never commit it
+.env
+# the local n8n's database, and the config setup_n8n.py writes for it
+.n8n-local/
+config.n8n_local.toml
