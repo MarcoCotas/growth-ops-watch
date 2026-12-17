@@ -4,6 +4,8 @@ A watcher for a growth team's automations and partner payouts. It reads one day 
 
 Built as a work sample for the JoomPulse growth team.
 
+A one-page summary of the sample day's report, with the three costliest commission errors first, is in [docs/index.html](docs/index.html) and [docs/one-pager.pdf](docs/one-pager.pdf). `python scripts/build_demo_page.py --pdf` writes both from the watcher's own alerts on `data/`, so no number on them is typed by hand; a test fails if the committed page no longer matches what the script writes.
+
 ## Why it exists
 
 The failures that cost the most in a stack of n8n, Make and an internal app are the ones that log nothing. A scheduled scenario stops firing. A workflow fails four times overnight and nobody opens the executions tab. The processor sends a payout twice, or takes a new fee off every payment, and the partner notices before the team does.
@@ -16,7 +18,7 @@ Python 3.11 or newer, no dependencies to run. `pytest` only for the tests.
 
 ```
 python -m growth_ops_watch          # checks data/ and writes alerts/2026-12-16.md and .html
-python -m pytest                    # 257 tests
+python -m pytest                    # 262 tests
 ```
 
 `python scripts/generate_data.py` rebuilds the sample data from a fixed seed. Other options: `--data`, `--config`, `--out`, `--date`, and `--as-of` to run it partway through a day.
