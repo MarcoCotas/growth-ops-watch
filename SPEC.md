@@ -55,6 +55,7 @@ Notes on the rules:
 - Only processor rows with `status = paid` count as paid. Rows with `status = failed` or `reversed` are ignored for totals.
 - `missing_runs` only applies to flows with a schedule. Event-driven flows (for example, onboarding emails) have no schedule and are never "silent".
 - Small differences below the thresholds are left out on purpose. They still show up in the daily total check if they add up.
+- Added during the build: the `daily_total_mismatch` alert splits the difference into the part already explained by `duplicate_payout` and `payout_unmatched`, and the part left over from small differences. A person approving payouts needs to know whether the alerts above account for the whole gap.
 
 ## 5. Output
 

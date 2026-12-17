@@ -352,7 +352,11 @@ def payout_unmatched(
 
 
 def daily_total_mismatch(
-    payouts: list[Payout], payments: list[Payment], tolerance: Decimal, currency: str
+    payouts: list[Payout],
+    payments: list[Payment],
+    tolerance: Decimal,
+    currency: str,
+    min_amount: Decimal = Decimal("50.00"),
 ) -> list[Alert]:
     calc_total = sum((p.amount for p in payouts), Decimal("0"))
     paid_rows = [p for p in payments if p.status == "paid"]
@@ -360,6 +364,17 @@ def daily_total_mismatch(
     diff = paid_total - calc_total
     if abs(diff) <= tolerance:
         return []
+
+    # Split the difference into the part the per-payout alerts already explain
+    # and the part made of small differences that stayed below their threshold.
+    per_payout: dict[str, Decimal] = defaultdict(Decimal)
+    for p in payouts:
+        per_payout[p.payout_id] -= p.amount
+    for p in paid_rows:
+        per_payout[p.payout_id] += p.amount
+    explained = sum((d for d in per_payout.values() if abs(d) > min_amount), Decimal("0"))
+    small = [d for d in per_payout.values() if d != 0 and abs(d) <= min_amount]
+    leftover = diff - explained
     return [
         Alert(
             check="daily_total_mismatch",
@@ -378,6 +393,9 @@ def daily_total_mismatch(
             evidence=[
                 f"payouts_calculated.csv: {len(payouts)} rows, sum {calc_total}",
                 f"processor_statement.csv: {len(paid_rows)} rows with status=paid, sum {paid_total}",
+                f"explained by the payout alerts above: {_fmt_money(explained)}",
+                f"left over, from {len(small)} payouts each differing by {min_amount} or less: "
+                f"{_fmt_money(leftover)}",
             ],
         )
     ]

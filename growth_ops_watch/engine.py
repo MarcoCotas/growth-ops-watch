@@ -70,6 +70,7 @@ def run_checks(inputs: Inputs, cfg: Config, window: checks.Window, currency: str
             inputs.payments,
             tolerance=Decimal(str(_setting(cfg, "daily_total_mismatch", "tolerance", "1.00"))),
             currency=currency,
+            min_amount=Decimal(str(_setting(cfg, "payout_unmatched", "min_amount", "50.00"))),
         )
 
     alerts.sort(

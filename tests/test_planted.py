@@ -64,3 +64,12 @@ def test_committed_sample_data_matches_the_generator():
 
 def test_generator_is_deterministic():
     assert gen.build_day(gen.PLANTED_DAY, planted=True) == gen.build_day(gen.PLANTED_DAY, planted=True)
+
+
+def test_daily_total_splits_explained_and_leftover(planted_dir):
+    alert = next(a for a in _alerts_for(planted_dir) if a.check == "daily_total_mismatch")
+    text = "\n".join(alert.evidence)
+    # dup +662.95, unpaid -1840.00, mismatch +90.00, stray +320.00 = -767.05 explained
+    assert "explained by the payout alerts above: -767.05" in text
+    # noise: unpaid 12.50 and a 0.40 difference = -12.90 left over
+    assert "left over, from 2 payouts each differing by 50.00 or less: -12.90" in text
