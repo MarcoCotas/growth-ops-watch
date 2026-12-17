@@ -506,7 +506,13 @@ def load_subscriptions(path: Path) -> list[Subscription]:
         missing = [k for k in keys if k not in item]
         if missing:
             raise InputError(f"{where}: missing {missing}")
-        for k in keys[:6]:
+        # A subscription with a coupon but no partner is read, not refused: the check reports it,
+        # because it is a partner losing credit, and the rest of the run still happens.
+        if item["partner_id"] is None:
+            item["partner_id"] = ""
+        if not isinstance(item["partner_id"], str):
+            raise InputError(f"{where}: partner_id must be text or null")
+        for k in [k for k in keys[:6] if k != "partner_id"]:
             if not isinstance(item[k], str) or not item[k]:
                 raise InputError(f"{where}: {k} must be non-empty text")
         if item["subscription_id"] in seen:
@@ -557,6 +563,9 @@ def load_commission_lines(path: Path) -> list[CommissionLine]:
             raise InputError(f"{where}: bad period {period!r} (expected YYYY-MM)") from exc
         if not row["level"].isdigit() or int(row["level"]) < 1:
             raise InputError(f"{where}: bad level {row['level']!r}")
+        rate = parse_money(row["rate"], where)
+        if rate > 1:
+            raise InputError(f"{where}: rate {row['rate']!r} is above 1; write it as a fraction (0.30 for 30%)")
         lines.append(
             CommissionLine(
                 payout_id=row["payout_id"],
@@ -565,7 +574,7 @@ def load_commission_lines(path: Path) -> list[CommissionLine]:
                 subscription_id=row["subscription_id"],
                 base_brl=parse_money(row["base_brl"], where),
                 level=int(row["level"]),
-                rate=parse_money(row["rate"], where),
+                rate=rate,
                 amount_brl=parse_money(row["amount_brl"], where),
                 paid_at=parse_time(row["paid_at"], where),
                 evidence=f"{where}: {raw}",

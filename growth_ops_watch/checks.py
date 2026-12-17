@@ -566,6 +566,39 @@ def commission(base: Decimal, rate: Decimal) -> Decimal:
     return (base * rate).quantize(CENT, rounding=ROUND_HALF_UP)
 
 
+def _charge_due_in(sub: Subscription, start: date, end: date) -> date | None:
+    """The day a subscription would be charged in [start, end) if it had not been cancelled."""
+    n = 0
+    while True:
+        c = _add_months(sub.started_on, n)
+        if c >= end:
+            return None
+        if c >= start:
+            return c
+        n += 1
+
+
+def _prizes(crossed: list[Level]) -> str:
+    if not crossed:
+        return ""
+    if len(crossed) == 1:
+        return f"check that the level {crossed[0].level} prize was given"
+    names = ", ".join(str(lv.level) for lv in crossed[:-1]) + f" and {crossed[-1].level}"
+    return f"check that the prizes of levels {names} were given"
+
+
+def _over_under(diffs: list[Decimal]) -> tuple[str, Decimal]:
+    """'Overpaid by R$ x.', 'Underpaid by R$ y.' or both; and the total wrong, as a positive amount."""
+    over = sum((d for d in diffs if d > 0), Decimal("0"))
+    under = -sum((d for d in diffs if d < 0), Decimal("0"))
+    parts = []
+    if over:
+        parts.append(f"Overpaid by {_brl(over)}")
+    if under:
+        parts.append(f"underpaid by {_brl(under)}" if over else f"Underpaid by {_brl(under)}")
+    return (" and ".join(parts) + "." if parts else ""), over + under
+
+
 def partner_commissions(
     subscriptions: list[Subscription],
     lines: list[CommissionLine],
@@ -579,6 +612,11 @@ def partner_commissions(
     `period` is the month being paid ("2026-11"). Revenue for the level is everything the
     partner's subscribers paid before that month; the rate of that level applies to the
     whole month (see SPEC.md section 10 for why this reading).
+
+    Each line is checked in steps, and each step is measured from the one before, so no
+    centavo is counted by two alerts: the line itself (paid twice? on a subscription
+    charged that month?), its arithmetic (amount = base x rate), its base (= what the
+    subscription was charged that month) and its rate (= the rate of the level reached).
     """
     start = month_start(period)
     end = _add_months(start, 1)
@@ -587,20 +625,25 @@ def partner_commissions(
     subs_by_id = {s.subscription_id: s for s in subscriptions}
     subs_by_partner: dict[str, list[Subscription]] = defaultdict(list)
     for s in subscriptions:
-        subs_by_partner[s.partner_id].append(s)
-    lines_by_partner: dict[str, list[CommissionLine]] = defaultdict(list)
-    for ln in period_lines:
-        lines_by_partner[ln.partner_id].append(ln)
+        if s.partner_id:
+            subs_by_partner[s.partner_id].append(s)
     month = start.strftime("%B %Y")
     alerts: list[Alert] = []
+
+    def charged(s: Subscription) -> list[date]:
+        return [c for c in charge_dates(s, end) if c >= start]
+
+    def charged_brl(s: Subscription) -> Decimal:
+        return s.monthly_brl * len(charged(s))
 
     # 1. A coupon recorded for more than one partner: only one of them brought the customer.
     partners_by_coupon: dict[str, set[str]] = defaultdict(set)
     for s in subscriptions:
-        partners_by_coupon[s.coupon].add(s.partner_id)
+        if s.partner_id:
+            partners_by_coupon[s.coupon].add(s.partner_id)
     disputed = {c for c, ps in partners_by_coupon.items() if len(ps) > 1}
     for coupon in sorted(disputed):
-        rows = [s for s in subscriptions if s.coupon == coupon]
+        rows = [s for s in subscriptions if s.coupon == coupon and s.partner_id]
         alerts.append(
             Alert(
                 check="partner_commissions",
@@ -619,15 +662,62 @@ def partner_commissions(
             )
         )
 
-    def charged(s: Subscription) -> list[date]:
-        return [c for c in charge_dates(s, end) if c >= start]
+    # 2. A subscription with a coupon but no partner: whoever owns the coupon gets no credit for it.
+    orphans: dict[str, list[Subscription]] = defaultdict(list)
+    for s in subscriptions:
+        if not s.partner_id:
+            orphans[s.coupon].append(s)
+    for coupon, rows in sorted(orphans.items()):
+        owners = sorted(partners_by_coupon.get(coupon, set()))
+        base = sum((charged_brl(s) for s in rows), Decimal("0"))
+        ids = {s.subscription_id for s in rows}
+        paid_anyway = [ln for ln in period_lines if ln.subscription_id in ids]
+        alerts.append(
+            Alert(
+                check="partner_commissions",
+                severity=CRITICAL,
+                subject=f"coupon {coupon}: subscription with no partner",
+                summary=(
+                    f"{len(rows)} subscription(s) used coupon {coupon} but have no partner in the subscriptions "
+                    f"export ({', '.join(s.subscription_id for s in rows)}), so no partner earns commission or "
+                    "level revenue on them. "
+                    + (f"Other subscriptions with this coupon belong to {', '.join(owners)}. " if owners else
+                       "No other subscription carries this coupon. ")
+                    + (f"They were charged {_brl(base)} in {month}." if base else f"They had no charge in {month}.")
+                    + (f" {len(paid_anyway)} commission line(s) for {month} were paid on them anyway, to "
+                       f"{', '.join(sorted({ln.partner_id for ln in paid_anyway}))}; they are not judged further."
+                       if paid_anyway else "")
+                ),
+                action=(
+                    "Find the partner who owns the coupon and set it on these subscriptions, then pay the "
+                    "commission owed for every month they were charged. The partner sees on their dashboard "
+                    "who subscribed with their coupon, so a missing customer is something they will ask about."
+                ),
+                evidence=[*(s.evidence for s in rows), *(ln.evidence for ln in paid_anyway)],
+            )
+        )
 
-    for partner in sorted(set(subs_by_partner) | set(lines_by_partner)):
+    # 3. The same subscription paid more than once for the month. The first line is judged below;
+    # the others are money paid twice.
+    lines_by_partner: dict[str, list[CommissionLine]] = defaultdict(list)
+    extra_by_partner: dict[str, list[tuple[CommissionLine, CommissionLine]]] = defaultdict(list)
+    first: dict[tuple[str, str], CommissionLine] = {}
+    for ln in period_lines:
+        key = (ln.partner_id, ln.subscription_id)
+        if key in first:
+            extra_by_partner[ln.partner_id].append((first[key], ln))
+        else:
+            first[key] = ln
+            lines_by_partner[ln.partner_id].append(ln)
+
+    for partner in sorted((set(subs_by_partner) | set(lines_by_partner) | set(extra_by_partner)) - {""}):
         subs = subs_by_partner.get(partner, [])
         plines = lines_by_partner.get(partner, [])
         revenue = revenue_before(subs, start)
         allowed = accepted_levels(revenue, levels)
         low, high = allowed[0], allowed[-1]
+        allowed_levels = {lv.level for lv in allowed}
+        ok_rates = {lv.rate for lv in allowed}
         where_level = (
             f"Revenue from this partner's subscribers before {month}: {_brl(revenue)}, which is level "
             + (f"{low.level} ({_pct(low.rate)})" if low is high else
@@ -635,12 +725,36 @@ def partner_commissions(
             + "."
         )
 
-        # 2. Commission paid on a subscription with no charge this month (cancelled, or not this partner's).
+        extras = extra_by_partner.get(partner, [])
+        if extras:
+            total = sum((ln.amount_brl for _, ln in extras), Decimal("0"))
+            subs_twice = sorted({ln.subscription_id for _, ln in extras})
+            alerts.append(
+                Alert(
+                    check="partner_commissions",
+                    severity=CRITICAL,
+                    subject=f"partner {partner}, {period}: paid twice for the same subscription",
+                    summary=(
+                        f"{len(subs_twice)} subscription(s) have more than one commission line for {month} "
+                        f"({', '.join(subs_twice)}): {len(extras)} extra line(s), {_brl(total)} paid more than once. "
+                        "A subscription earns one commission a month."
+                    ),
+                    action=(
+                        "Take the extra amount off the next payout (tell the partner first) and check why the "
+                        "commission run wrote the subscription twice (a rerun, or two payout batches for one month)."
+                    ),
+                    evidence=[x for f, ln in extras for x in (f.evidence, ln.evidence)],
+                    amount=total,
+                    currency="BRL",
+                )
+            )
+
+        # 4. Commission paid on a subscription with no charge this month (cancelled, or not this partner's).
         no_charge = []
         for ln in plines:
             s = subs_by_id.get(ln.subscription_id)
-            if s is not None and s.coupon in disputed:
-                continue
+            if s is not None and (not s.partner_id or s.coupon in disputed):
+                continue  # reported above, as a coupon with no partner or on two partners
             if s is None or s.partner_id != partner or not charged(s):
                 no_charge.append((ln, s))
         if no_charge:
@@ -651,8 +765,15 @@ def partner_commissions(
                     reasons.append(f"{ln.subscription_id} is not in the subscriptions export")
                 elif s.partner_id != partner:
                     reasons.append(f"{ln.subscription_id} belongs to partner {s.partner_id}")
-                elif s.cancelled_on is not None and s.cancelled_on <= start:
-                    reasons.append(f"{ln.subscription_id} was cancelled on {s.cancelled_on.isoformat()}")
+                elif s.cancelled_on is not None and s.cancelled_on < end:
+                    due = _charge_due_in(s, start, end)
+                    reasons.append(
+                        f"{ln.subscription_id} was cancelled on {s.cancelled_on.isoformat()}"
+                        + (f", before its {month} charge (due {due.isoformat()})"
+                           if due is not None and s.cancelled_on > start else "")
+                    )
+                elif s.started_on >= end:
+                    reasons.append(f"{ln.subscription_id} started on {s.started_on.isoformat()}, after {month}")
                 else:
                     reasons.append(f"{ln.subscription_id} had no charge in {month}")
             if total > tolerance:
@@ -676,19 +797,91 @@ def partner_commissions(
                     )
                 )
 
-        # 3 and 4. The level applied. Compared on the lines of subscriptions charged this month.
         not_judged = {id(ln) for ln, _ in no_charge}
         judged = [
             ln for ln in plines
             if id(ln) not in not_judged and subs_by_id[ln.subscription_id].coupon not in disputed
+            and subs_by_id[ln.subscription_id].partner_id
         ]
-        missed = [ln for ln in judged if ln.level < low.level]
-        too_high = [ln for ln in judged if ln.level > high.level]
-        bad_rate = [ln for ln in judged if low.level <= ln.level <= high.level
-                    and (ln.level not in by_level or ln.rate != by_level[ln.level].rate)]
+        true_base = {id(ln): charged_brl(subs_by_id[ln.subscription_id]) for ln in judged}
+
+        # 5. The line's own arithmetic: amount = base x rate.
+        sums = [(ln, ln.amount_brl - commission(ln.base_brl, ln.rate)) for ln in judged]
+        sums = [(ln, d) for ln, d in sums if abs(d) > tolerance]
+        if sums:
+            said, wrong = _over_under([d for _, d in sums])
+            alerts.append(
+                Alert(
+                    check="partner_commissions",
+                    severity=CRITICAL,
+                    subject=f"partner {partner}, {period}: amount does not match base x rate",
+                    summary=(
+                        f"On {len(sums)} line(s) for {month} the amount paid is not the line's own base times its "
+                        "rate: "
+                        + "; ".join(
+                            f"{ln.subscription_id} {_brl(ln.base_brl)} x {_pct(ln.rate)} = "
+                            f"{_brl(commission(ln.base_brl, ln.rate))}, paid {_brl(ln.amount_brl)}"
+                            for ln, _ in sums
+                        )
+                        + f". {said}"
+                    ),
+                    action=(
+                        "Settle the difference on the next payout and find where the amount was changed after the "
+                        "calculation (a manual edit, a typo, a currency or decimal mix-up)."
+                    ),
+                    evidence=[ln.evidence for ln, _ in sums],
+                    amount=wrong,
+                    currency="BRL",
+                )
+            )
+
+        # 6. The base: what the subscription was charged this month.
+        bases = [
+            (ln, commission(ln.base_brl, ln.rate) - commission(true_base[id(ln)], ln.rate)) for ln in judged
+        ]
+        bases = [(ln, d) for ln, d in bases if abs(d) > tolerance]
+        if bases:
+            said, wrong = _over_under([d for _, d in bases])
+            alerts.append(
+                Alert(
+                    check="partner_commissions",
+                    severity=CRITICAL,
+                    subject=f"partner {partner}, {period}: base does not match the charge",
+                    summary=(
+                        f"On {len(bases)} line(s) the commission base is not what the subscription was charged in "
+                        f"{month}: "
+                        + "; ".join(
+                            f"{ln.subscription_id} base {_brl(ln.base_brl)}, charged "
+                            f"{_brl(true_base[id(ln)])} ({subs_by_id[ln.subscription_id].plan}, "
+                            f"{_brl(subs_by_id[ln.subscription_id].monthly_brl)}/month)"
+                            for ln, _ in bases
+                        )
+                        + f". At the rate paid, {said[0].lower() + said[1:]}"
+                    ),
+                    action=(
+                        "Settle the difference on the next payout and check what the commission run used as the "
+                        "base (a yearly amount, the plan's list price, or another subscription's charge)."
+                    ),
+                    evidence=[*(ln.evidence for ln, _ in bases),
+                              *(subs_by_id[ln.subscription_id].evidence for ln, _ in bases)],
+                    amount=wrong,
+                    currency="BRL",
+                )
+            )
+
+        # 7 and 8. The rate, judged on the charged base. The level label alone moves no money.
+        def at(ln: CommissionLine, rate: Decimal) -> Decimal:
+            return commission(true_base[id(ln)], rate)
+
+        missed = [ln for ln in judged if ln.rate < low.rate]
+        too_high = [ln for ln in judged if ln.rate > high.rate]
+        off_rate = [ln for ln in judged if low.rate <= ln.rate <= high.rate and ln.rate not in ok_rates]
+        mislabelled = [
+            ln for ln in judged
+            if ln.rate in ok_rates and not (ln.level in allowed_levels and by_level[ln.level].rate == ln.rate)
+        ]
         if missed:
-            paid = sum((ln.amount_brl for ln in missed), Decimal("0"))
-            owed = sum((commission(ln.base_brl, low.rate) for ln in missed), Decimal("0"))
+            diff = sum((at(ln, low.rate) - at(ln, ln.rate) for ln in missed), Decimal("0"))
             crossed = [lv for lv in levels if max(ln.level for ln in missed) < lv.level <= low.level]
             alerts.append(
                 Alert(
@@ -696,33 +889,35 @@ def partner_commissions(
                     severity=CRITICAL,
                     subject=f"partner {partner}, {period}: should have moved up a level",
                     summary=(
-                        f"{month} was paid at level {', '.join(sorted({str(ln.level) for ln in missed}))} "
-                        f"({', '.join(sorted({_pct(ln.rate) for ln in missed}))}), but the partner had already reached "
-                        f"level {low.level} ({_pct(low.rate)}). {where_level} Underpaid by {_brl(owed - paid)} "
+                        f"{month} was paid at {', '.join(sorted({_pct(ln.rate) for ln in missed}))} (recorded as "
+                        f"level {', '.join(sorted({str(ln.level) for ln in missed}))}), but the partner had already "
+                        f"reached level {low.level} ({_pct(low.rate)}). {where_level} Underpaid by {_brl(diff)} "
                         f"on {len(missed)} line(s)"
-                        + (f", and the level {crossed[0].level} prize is due." if crossed else ".")
+                        + (f"; also {_prizes(crossed)}." if crossed else ".")
                     ),
                     action=(
-                        f"Pay the {_brl(owed - paid)} difference with the next payout and update the partner's level "
-                        "in the dashboard. The partner dashboard shows how far they are from the next level, so they may already have seen it."
+                        f"Pay the {_brl(diff)} difference with the next payout and update the partner's level "
+                        "in the dashboard. The partner dashboard shows how far they are from the next level, so they "
+                        "may already have seen it."
                     ),
                     evidence=[
                         where_level,
                         f"level {low.level} starts at {_brl(low.from_brl)} (config [partner_commissions] levels)",
                         *(ln.evidence for ln in missed),
                     ],
-                    amount=owed - paid,
+                    amount=diff,
                     currency="BRL",
                 )
             )
-        if too_high or bad_rate:
-            wrong = too_high + bad_rate
-            paid = sum((ln.amount_brl for ln in wrong), Decimal("0"))
-            owed = sum(
-                (commission(ln.base_brl, by_level[ln.level].rate if ln in bad_rate else low.rate) for ln in wrong),
-                Decimal("0"),
-            )
-            diff = paid - owed
+        if too_high or off_rate:
+            wrong_lines = too_high + off_rate
+
+            def owed_rate(ln: CommissionLine) -> Decimal:
+                if ln in off_rate and ln.level in allowed_levels:
+                    return by_level[ln.level].rate
+                return low.rate
+
+            diff = sum((at(ln, ln.rate) - at(ln, owed_rate(ln)) for ln in wrong_lines), Decimal("0"))
             alerts.append(
                 Alert(
                     check="partner_commissions",
@@ -730,28 +925,51 @@ def partner_commissions(
                     subject=f"partner {partner}, {period}: wrong level applied",
                     summary=(
                         f"{month} was paid as "
-                        + ", ".join(sorted({f"level {ln.level} at {_pct(ln.rate)}" for ln in wrong}))
-                        + f" on {len(wrong)} line(s). {where_level} "
-                        + (f"Overpaid by {_brl(diff)}." if diff > 0 else
-                           f"Underpaid by {_brl(-diff)}." if diff < 0 else
-                           "Same rate, so no money is wrong, but the partner's dashboard shows the wrong level.")
+                        + ", ".join(sorted({f"level {ln.level} at {_pct(ln.rate)}" for ln in wrong_lines}))
+                        + f" on {len(wrong_lines)} line(s). {where_level} "
+                        + (f"Overpaid by {_brl(diff)}." if diff > 0 else f"Underpaid by {_brl(-diff)}.")
                     ),
                     action=(
                         "Check how the level was set for this partner (a manual override, or revenue counted from "
                         "another partner). Correct the level, then settle the difference on the next payout."
                     ),
-                    evidence=[where_level, *(ln.evidence for ln in wrong)],
+                    evidence=[where_level, *(ln.evidence for ln in wrong_lines)],
                     amount=abs(diff),
                     currency="BRL",
                 )
             )
+        if mislabelled:
+            below = [lv for lv in levels if min(ln.level for ln in mislabelled) < lv.level <= low.level]
+            alerts.append(
+                Alert(
+                    check="partner_commissions",
+                    severity=WARNING,
+                    subject=f"partner {partner}, {period}: level recorded wrong",
+                    summary=(
+                        f"{month} was paid at the right rate ("
+                        + ", ".join(sorted({_pct(ln.rate) for ln in mislabelled}))
+                        + ") but recorded as level "
+                        + ", ".join(sorted({str(ln.level) for ln in mislabelled}))
+                        + f" on {len(mislabelled)} line(s). {where_level} No money is wrong, but the partner's "
+                        "dashboard shows the wrong level"
+                        + (f"; {_prizes(below)}." if below else ".")
+                    ),
+                    action="Correct the level on the partner's record so the dashboard and the prizes follow it.",
+                    evidence=[where_level, *(ln.evidence for ln in mislabelled)],
+                )
+            )
 
-        # 5. Subscriptions charged this month with no commission line.
+        # 9. Subscriptions charged this month with no commission line.
         paid_subs = {ln.subscription_id for ln in plines}
         unpaid = [s for s in subs if s.coupon not in disputed and charged(s) and s.subscription_id not in paid_subs]
         if unpaid:
-            base = sum((s.monthly_brl * len(charged(s)) for s in unpaid), Decimal("0"))
+            base = sum((charged_brl(s) for s in unpaid), Decimal("0"))
             owed = commission(base, low.rate)
+            elsewhere = [
+                ln for ln in lines
+                if ln.period != period and ln.subscription_id in {s.subscription_id for s in unpaid}
+                and ln.paid_at.date() >= end
+            ]
             if owed > tolerance:
                 alerts.append(
                     Alert(
@@ -763,13 +981,17 @@ def partner_commissions(
                             f"no commission was paid on them: {_brl(owed)} owed at {_pct(low.rate)} "
                             f"(level {low.level})."
                             + (" No commission line at all for this partner this month." if not plines else "")
-                            ),
+                            + (f" {len(elsewhere)} line(s) for these subscriptions were paid after {month} under "
+                               "another period: check whether they are this month's commission filed under the wrong "
+                               "month." if elsewhere else "")
+                        ),
                         action=(
                             "Pay it with the next payout and find why these subscriptions were left out of the "
                             "commission run (a new plan, a coupon typo, a partner missing from the run)."
                         ),
                         evidence=[where_level, *(s.evidence for s in unpaid),
-                                  f"{len(plines)} commission line(s) for this partner in {period}"],
+                                  f"{len(plines)} commission line(s) for this partner in {period}",
+                                  *(ln.evidence for ln in elsewhere)],
                         amount=owed,
                         currency="BRL",
                     )

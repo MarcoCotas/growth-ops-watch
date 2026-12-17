@@ -8,7 +8,7 @@ import pytest
 from conftest import ROOT, gen
 
 from growth_ops_watch import checks, cli, engine, loaders
-from growth_ops_watch.models import CRITICAL, CommissionLine, Subscription
+from growth_ops_watch.models import CRITICAL, WARNING, CommissionLine, Subscription
 
 CONFIG = str(ROOT / "config.toml")
 LEVELS = loaders.load_config(ROOT / "config.toml").partner_commissions["levels"]
@@ -122,7 +122,7 @@ def test_just_over_a_bound_and_paid_at_the_old_level_is_a_missed_level_up():
     alerts = run([with_revenue("15000.01")], [line("S-PA", base="15000.01", level=3, rate="0.25")])
     assert [(a.severity, a.subject) for a in alerts] == [(CRITICAL, "partner PA, 2026-11: should have moved up a level")]
     assert "Underpaid by R$ 750.00" in alerts[0].summary  # 15,000.01 x 5%, rounded
-    assert "level 4 prize is due" in alerts[0].summary
+    assert "check that the level 4 prize was given" in alerts[0].summary
 
 
 def test_kept_at_level_2_after_passing_6000_is_flagged_even_at_the_same_rate_as_level_1():
@@ -131,10 +131,10 @@ def test_kept_at_level_2_after_passing_6000_is_flagged_even_at_the_same_rate_as_
     assert "Underpaid by R$ 350.00" in alerts[0].summary
 
 
-def test_level_1_to_2_with_no_money_difference_still_names_the_prize():
-    # Exactly 6000 accepts 1 to 3; 6000.01 is level 3, so level 1 there is missed: 5% and the prizes.
+def test_a_jump_of_two_levels_names_both_prizes():
+    # Exactly 6000 accepts 1 to 3; 6000.01 is level 3, so level 1 there is missed: 5% and two prizes.
     alerts = run([with_revenue("6000.01")], [line("S-PA", base="6000.01", level=1, rate="0.20")])
-    assert "level 2 prize is due" in alerts[0].summary
+    assert "check that the prizes of levels 2 and 3 were given" in alerts[0].summary
 
 
 # Wrong level applied -----------------------------------------------------------
@@ -151,9 +151,10 @@ def test_right_level_with_the_wrong_rate():
     assert "Overpaid by R$ 5.00" in alerts[0].summary
 
 
-def test_level_too_high_at_the_same_rate_says_no_money_is_wrong():
+def test_level_too_high_at_the_same_rate_is_a_warning_that_no_money_is_wrong():
     alerts = run([with_revenue("100.00")], [line("S-PA", level=2, rate="0.20")])
-    assert "no money is wrong" in alerts[0].summary
+    assert [(a.severity, a.subject) for a in alerts] == [(WARNING, "partner PA, 2026-11: level recorded wrong")]
+    assert "No money is wrong" in alerts[0].summary
 
 
 # Commission on a subscription that paid nothing ----------------------------------
