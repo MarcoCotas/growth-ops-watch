@@ -170,7 +170,9 @@ def setup() -> int:
     for wid, name, interval in flows:
         lines += ["[[flows]]", 'source = "n8n"', f'id = "{wid}"', f'name = "{name}"', f"interval_minutes = {interval}", ""]
     CONFIG_OUT.write_text("\n".join(lines), encoding="utf-8")
-    print(f"Wrote {CONFIG_OUT.name}. Let the workflows run for 20 minutes or more, then run the watcher.")
+    since = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    print(f"Wrote {CONFIG_OUT.name}. Let the workflows run for 20 minutes or more, then run the watcher:")
+    print(f"  python -m growth_ops_watch --n8n-api --n8n-only --config {CONFIG_OUT.name} --since {since}")
     return 0
 
 

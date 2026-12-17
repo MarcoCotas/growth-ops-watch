@@ -2,9 +2,14 @@
 
     python scripts/n8n_local/start_n8n.py
 
-n8n listens on 127.0.0.1:5678 and keeps its database in .n8n-local/ (ignored by git).
+The first run installs n8n into .n8n-local/app (a few minutes, about 1 GB). n8n then
+listens on 127.0.0.1:5678 and keeps its database in .n8n-local/data. Both are ignored by git.
 Telemetry, version checks and the template gallery are switched off so nothing is sent out.
-Needs Node.js 24 or newer; npx downloads n8n the first time. Stop it with Ctrl+C.
+Needs Node.js 24 or newer. Stop it with Ctrl+C.
+
+Why not `npx n8n`: on Node 26 the plain install stops while compiling an optional Kafka
+driver this demo never uses. Installing without build scripts and then building only the
+SQLite driver n8n needs avoids that.
 """
 
 from __future__ import annotations
@@ -16,10 +21,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
+BASE = ROOT / ".n8n-local"
+APP = BASE / "app"
 N8N_VERSION = "2.50.15"  # the version the export in data/n8n_real/ came from
 
 ENV = {
-    "N8N_USER_FOLDER": str(ROOT / ".n8n-local"),
+    "N8N_USER_FOLDER": str(BASE / "data"),
     "N8N_LISTEN_ADDRESS": "127.0.0.1",
     "N8N_HOST": "127.0.0.1",
     "N8N_PORT": "5678",
@@ -36,15 +43,27 @@ ENV = {
 }
 
 
+def _install(npm: str) -> None:
+    APP.mkdir(parents=True, exist_ok=True)
+    if not (APP / "package.json").exists():
+        (APP / "package.json").write_text('{"name": "n8n-local", "private": true}\n', encoding="utf-8")
+    print(f"Installing n8n {N8N_VERSION} into {APP} (first run only, a few minutes)...")
+    subprocess.run([npm, "install", f"n8n@{N8N_VERSION}", "--ignore-scripts", "--no-audit", "--no-fund"],
+                   cwd=APP, check=True)
+    subprocess.run([npm, "rebuild", "sqlite3"], cwd=APP, check=True)
+
+
 def main() -> int:
-    npx = shutil.which("npx")
-    if not npx:
-        print("npx not found: install Node.js 24 or newer first.", file=sys.stderr)
+    node, npm = shutil.which("node"), shutil.which("npm")
+    if not node or not npm:
+        print("node and npm not found: install Node.js 24 or newer first.", file=sys.stderr)
         return 2
-    (ROOT / ".n8n-local").mkdir(exist_ok=True)
-    env = {**os.environ, **ENV}
-    print(f"Starting n8n {N8N_VERSION} on http://127.0.0.1:5678 (data in .n8n-local/). Ctrl+C stops it.")
-    return subprocess.call([npx, "--yes", f"n8n@{N8N_VERSION}", "start"], env=env)
+    entry = APP / "node_modules" / "n8n" / "bin" / "n8n"
+    if not entry.exists():
+        _install(npm)
+    (BASE / "data").mkdir(parents=True, exist_ok=True)
+    print(f"Starting n8n {N8N_VERSION} on http://127.0.0.1:5678 (data in .n8n-local/data). Ctrl+C stops it.")
+    return subprocess.call([node, str(entry), "start"], env={**os.environ, **ENV})
 
 
 if __name__ == "__main__":
