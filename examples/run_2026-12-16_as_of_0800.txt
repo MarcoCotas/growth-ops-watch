@@ -3,5 +3,6 @@ growth-ops-watch 2026-12-16: 0 critical, 1 warning.
   Not run: duplicate_payout, the payout batch is not checked before 12:00 (config [payouts] checks_after)
   Not run: payout_unmatched, the payout batch is not checked before 12:00 (config [payouts] checks_after)
   Not run: daily_total_mismatch, the payout batch is not checked before 12:00 (config [payouts] checks_after)
+  Not run: partner_commissions, checked once a day with the payouts, from 12:00 (config [payouts] checks_after)
 Report: examples\as_of_0800\2026-12-16.md and examples\as_of_0800\2026-12-16.html
 exit code: 0

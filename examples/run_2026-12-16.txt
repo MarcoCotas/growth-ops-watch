@@ -1,9 +1,14 @@
-growth-ops-watch 2026-12-16: 5 critical, 5 warning.
+growth-ops-watch 2026-12-16: 10 critical, 5 warning.
   [CRITICAL] consecutive_failures   Marketplace stock sync (n8n): 4 failed runs in a row since 20:01 UTC, still failing at the last run (23:01 UTC).
   [CRITICAL] missing_runs           Shopee orders import (make): No run since 18:05 UTC: silent for 5.9 h at the end of the window; it should run every 60 minutes.
   [CRITICAL] duplicate_payout       payout PO-20261216-007 (partner P-1007): Paid 2 times by the processor; 763.67 USD paid more than once.
   [CRITICAL] payout_unmatched       payout PO-20261216-015 (partner P-1015): Calculated 1,840.00 USD but no paid row in the processor statement.
   [CRITICAL] daily_total_mismatch   daily payout total (USD): App calculated 44,386.47 USD across 40 payouts; processor paid 43,651.24 USD across 40 rows. Difference -735.23 USD, of which -66.90 is not explained by any alert above.
+  [CRITICAL] partner_commissions    coupon CUPOM-09: Coupon CUPOM-09 is attributed to 2 partners (PARC-09, PARC-10). A coupon belongs to one partner, so one of them is being paid for a customer the other brought.
+  [CRITICAL] partner_commissions    partner PARC-05, 2026-11: should have moved up a level: November 2026 was paid at level 4 (30%), but the partner had already reached level 5 (35%). Revenue from this partner's subscribers before November 2026: R$ 40,750.00, which is level 5 (35%). Underpaid by R$ 207.50 on 9 line(s), and the level 5 prize is due.
+  [CRITICAL] partner_commissions    partner PARC-07, 2026-11: wrong level applied: November 2026 was paid as level 5 at 35% on 3 line(s). Revenue from this partner's subscribers before November 2026: R$ 8,900.00, which is level 3 (25%). Overpaid by R$ 110.00.
+  [CRITICAL] partner_commissions    partner PARC-08, 2026-11: commission on a subscription that paid nothing: Paid R$ 125.00 of commission for November 2026 on 1 subscription(s) that were not charged that month: SUB-0803 was cancelled on 2026-10-18. The programme pays only while the customer is a subscriber.
+  [CRITICAL] partner_commissions    partner PARC-11, 2026-11: commission not paid: 3 subscription(s) of this partner were charged R$ 450.00 in November 2026 and no commission was paid on them: R$ 90.00 owed at 20% (level 1). No commission line at all for this partner this month.
   [WARNING ] consecutive_failures   Mercado Livre listings refresh (make): 3 failed runs in a row between 03:30 UTC and 05:30 UTC; it recovered afterwards.
   [WARNING ] missing_runs           Seller signups to CRM (n8n): Silent for 4.0 h between 09:00 UTC and 13:00 UTC (about 3 scheduled runs missing); it came back afterwards.
   [WARNING ] slow_run               Seller signups to CRM (n8n): Run at 15:01 UTC took 30.4 min, 48x the usual 38 s (median of 22 runs).
