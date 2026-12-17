@@ -193,6 +193,7 @@ footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line);
   .links small { display: none; }
   footer { margin-top: 5px; padding-top: 3px; font-size: 8px; }
   .screen-only { display: none; }
+  .hide-narrow { display: none; }
   span.print-only { display: inline; }
   table.print-only { display: table; }
   pre .extra { display: none; }
@@ -293,10 +294,9 @@ def render(run: Run) -> str:
         )
     out += [
         "</table></div>",
-        '<p class="more">The flow names (Shopee, Mercado Livre, marketplace stock) and the USD partner payouts '
-        "are a generic example of a growth team's automations, not JoomPulse's own systems, which we do not know. "
-        "Payout amounts are in USD and commissions in BRL, so they are not ranked together. "
-        "Alerts about runs (a failing or silent flow) have no amount.</p>",
+        '<p class="more">The flow names (Shopee, Mercado Livre, marketplace stock) and the USD payouts are a '
+        "generic example of a growth team's automations, not JoomPulse's own systems. USD payouts and BRL "
+        "commissions are not ranked together; alerts about runs have no amount.</p>",
     ]
 
     out += [

@@ -146,12 +146,12 @@ The rules come from the public page https://br.joompulse.com/jp-programa-parceir
 | 8 | 500,000 | 50% |
 | 9 | 1,000,000 | 50% (adds a prize only) |
 
-Where the page is ambiguous, the check uses the reading under which it accuses least, listed with the reason in section 5 of the rules document. In short:
+Where the page is ambiguous, the check uses the reading under which it accuses less, or, where neither reading clearly accuses less, the most literal one (points D and F). Each is listed with the reason in section 5 of the rules document. In short:
 
 - Revenue is what the partner's subscribers paid, added up since they joined. Levels never go down.
 - A level is reached at its lower bound. Revenue exactly on a bound (the page's ranges meet there) accepts the level on either side and never alerts; money owed is computed at the lower rate.
 - The rate of the level reached before a month starts applies to that whole month.
-- A subscription earns commission for a month in which it was charged: monthly, on its start day (the last day in shorter months), never on or after the cancellation date.
+- A subscription earns commission for a month in which it was charged: monthly, on its start day (the last day in shorter months), never on or after the cancellation date. This is the literal reading: a customer charged on 7 October who cancels on 5 November earns no November commission, though "a subscriber for part of November" would accuse less.
 - A coupon belongs to one partner.
 - The page gives no payment date. Assumed: month M is paid by day 10 of month M+1 (`checks_from_day`).
 
@@ -161,13 +161,20 @@ On day D (from `checks_from_day` on, once a day after `checks_after`), for the m
 
 | Alert | Rule |
 |---|---|
-| Wrong level applied | A line's level is above every level the revenue allows, or its rate is not the rate of its level |
-| Should have moved up a level | A line's level is below the level the revenue reached before the month; names the prize now due |
-| Commission on a subscription that paid nothing | A line for a subscription with no charge that month (cancelled before it, not in the export, or another partner's) |
+| Paid twice for the same subscription | More than one line for one (partner, month, subscription); the extra lines are the amount |
+| Commission on a subscription that paid nothing | A line for a subscription with no charge that month (cancelled before it, started after it, not in the export, or another partner's) |
+| Amount does not match base x rate | A line's amount is not its own base times its own rate, by more than `tolerance_brl` |
+| Base does not match the charge | A line's base is not what the subscription was charged that month (monthly price x charges in the month) |
+| Wrong level applied | A line's rate is above every rate the revenue allows, or between them and not the rate of any level |
+| Should have moved up a level | A line's rate is below the rate of the level reached before the month; asks to check the prize of every level crossed |
+| Level recorded wrong (warning) | The rate is right but the level label is not one the revenue allows; no money is wrong |
 | Coupon on two partners | Subscriptions of two partners carry the same coupon. Those subscriptions are not judged further until it is settled |
-| Commission not paid | A subscription charged that month has no line; owed above `tolerance_brl` (0.05) |
+| Coupon with no partner | A subscription carries a coupon but no partner; no one earns its commission or its revenue |
+| Commission not paid | A subscription charged that month has no line; owed above `tolerance_brl` (0.05). Points at lines for the same subscription filed under another month |
 
-All are critical: each one is money a partner will see on their dashboard. Amounts are BRL, rounded half up to the centavo per line.
+The steps are measured one from the other (line, arithmetic, base, rate), so a centavo is never counted by two alerts. All are critical except the level label: each one is money a partner will see on their dashboard. Amounts are BRL, rounded half up to the centavo per line.
+
+An error already reported critical on an earlier day is reported as a warning ("Still open, first reported on ...") on the days after, from `partner_commissions_seen.json` in the output folder, so it pages once. A rerun of the same day or a changed amount pages again; `--no-memory` turns this off.
 
 ### Out of scope
 
@@ -175,12 +182,30 @@ Refunds, chargebacks, failed charges (the export has no invoices, so every month
 
 ### Acceptance criteria (added 2026-12-17)
 
-11. Each of the five planted commission failures is reported once, critical, and nothing else from this check; the clean day stays at zero alerts. Planted and clean days from other seeds behave the same.
+11. Each of the eight planted commission failures is reported once, critical, and nothing else from this check; the clean day stays at zero alerts. Planted and clean days from other seeds behave the same.
 12. Every level bound is tested on both sides, including revenue exactly on a bound.
 13. Each alert type is tested on hand-written input, together with the case just inside the rule that must stay quiet.
 14. The check does not run before `checks_from_day` or before `checks_after`, and says why.
 15. Missing or malformed subscription or commission files, and a bad level table, exit `2`.
 16. The level table in `config.toml` matches the transcription in `docs/joompulse-partner-rules.md`.
+17. An amount that is not base x rate, a base that is not the charge and a line paid twice are each caught on hand-written input and on an edited copy of the clean day.
+18. A commission error pages once: on a later day it is a warning; on the same day, or with a changed amount, it is critical.
+
+### Changes after the second review (2026-12-17)
+
+A second adversarial review, in a clean context, confirmed the level table against the live page (zero differences) and then edited copies of the data. Tests in `tests/test_commission_review.py`.
+
+| Finding | Change |
+|---|---|
+| An amount ten times base x rate, with the right level and rate, passed with no alert | "Amount does not match base x rate", critical |
+| A base of 3,000.00 on a 150.00 monthly subscription passed with no alert | "Base does not match the charge", critical |
+| The same line twice passed with no alert | "Paid twice for the same subscription", critical |
+| The same five critical alerts every day from the 10th to the month's end | Paged once; a warning on later days |
+| A right rate under a wrong level label gave a critical alert of R$ 0.00; a rate of 30 was read as 3000% | The level is judged by the rate, the label alone is a warning; a rate above 1 exits `2` |
+| A coupon with no partner stopped the whole run with exit `2` | Read, and reported as its own critical alert |
+| The docs said every reading accuses least; points D and F are literal | Docs now say "accuses less, or the most literal one" and name D and F |
+| The demo page counted the rules note as an evidence row | Not counted |
+| "The level X prize is due" named only the first level crossed and assumed it was not given | "Check that the prize(s) of levels ... were given", every level crossed |
 
 ## 11. Reading n8n from its API (added 2026-12-17)
 
