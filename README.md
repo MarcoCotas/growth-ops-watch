@@ -1,6 +1,6 @@
 # growth-ops-watch
 
-A watcher for a growth team's automations and partner payouts. It reads one day of n8n executions, Make scenario logs, the payouts the internal app calculated and the payment processor's statement, and reports what broke, with the source rows behind each alert. Since 2026-12-17 it also checks last month's partner commissions against the rules of the JoomPulse partner programme.
+A watcher for a growth team's automations and partner payouts. It reads one day of n8n executions, Make scenario logs, the payouts the internal app calculated and the payment processor's statement, and reports what broke, with the source rows behind each alert. It also checks last month's partner commissions against the rules of the JoomPulse partner programme.
 
 Built as a work sample for the JoomPulse growth team.
 
@@ -39,7 +39,7 @@ Exit codes: `0` no critical alerts, `1` at least one critical alert, `2` the wat
 
 Every threshold lives in [config.toml](config.toml), with the list of flows and how often each should run. A flow listed there that never appears in the data is still checked, which is how a fully silent flow gets caught. Unknown or mistyped settings stop the run with exit `2` instead of falling back to a default. Full rules in [SPEC.md](SPEC.md).
 
-## Partner commissions (added 2026-12-17)
+## Partner commissions
 
 The JoomPulse partner programme pays a recurring commission on every active subscription a partner brings in, at a rate that rises from 20% to 50% as the revenue they generated passes R$ 6.000, R$ 15.000, R$ 40.000 and so on up to R$ 1.000.000. Partners see on their dashboard who subscribed with their coupon, how much it earned and how far they are from the next level, so a wrong level is something they can spot themselves.
 
@@ -53,18 +53,18 @@ On the sample day it finds the eight planted commission failures:
 
 ```
   [CRITICAL] partner_commissions    coupon CUPOM-09: Coupon CUPOM-09 is attributed to 2 partners (PARC-09, PARC-10). ...
-  [CRITICAL] partner_commissions    partner PARC-05, 2026-11: should have moved up a level: November 2026 was paid at 30% (recorded as level 4), but the partner had already reached level 5 (35%). Revenue from this partner's subscribers before November 2026: R$ 40,750.00, which is level 5 (35%). Underpaid by R$ 207.50 on 9 line(s); also check that the level 5 prize was given.
-  [CRITICAL] partner_commissions    partner PARC-07, 2026-11: wrong level applied: November 2026 was paid as level 5 at 35% on 3 line(s). Revenue from this partner's subscribers before November 2026: R$ 8,900.00, which is level 3 (25%). Overpaid by R$ 110.00.
-  [CRITICAL] partner_commissions    partner PARC-08, 2026-11: commission on a subscription that paid nothing: Paid R$ 125.00 of commission for November 2026 on 1 subscription(s) that were not charged that month: SUB-0803 was cancelled on 2026-10-18. ...
-  [CRITICAL] partner_commissions    partner PARC-11, 2026-11: commission not paid: 3 subscription(s) of this partner were charged R$ 450.00 in November 2026 and no commission was paid on them: R$ 90.00 owed at 20% (level 1). ...
-  [CRITICAL] partner_commissions    partner PARC-13, 2026-11: amount does not match base x rate: ... SUB-1301 R$ 500.00 x 25% = R$ 125.00, paid R$ 152.00. Overpaid by R$ 27.00.
-  [CRITICAL] partner_commissions    partner PARC-14, 2026-11: base does not match the charge: ... SUB-1402 base R$ 500.00, charged R$ 300.00 (Pro, R$ 300.00/month). At the rate paid, overpaid by R$ 40.00.
-  [CRITICAL] partner_commissions    partner PARC-15, 2026-11: paid twice for the same subscription: ... (SUB-1501): 1 extra line(s), R$ 30.00 paid more than once. ...
+  [CRITICAL] partner_commissions    partner PARC-05, 2026-11: should have moved up a level: November 2026 was paid at 30% (recorded as level 4), but the partner had already reached level 5 (35%). Revenue from this partner's subscribers before November 2026: R$ 40.750,00, which is level 5 (35%). Underpaid by R$ 207,50 on 9 lines; also check that the level 5 prize was given.
+  [CRITICAL] partner_commissions    partner PARC-07, 2026-11: wrong level applied: November 2026 was paid as level 5 at 35% on 3 lines. Revenue from this partner's subscribers before November 2026: R$ 8.900,00, which is level 3 (25%). Overpaid by R$ 110,00.
+  [CRITICAL] partner_commissions    partner PARC-08, 2026-11: commission on a subscription that paid nothing: Paid R$ 125,00 of commission for November 2026 on 1 subscription that was not charged that month: SUB-0803 was cancelled on 2026-10-18. ...
+  [CRITICAL] partner_commissions    partner PARC-11, 2026-11: commission not paid: 3 subscriptions of this partner were charged R$ 450,00 in November 2026 and no commission was paid on them: R$ 90,00 owed at 20% (level 1). ...
+  [CRITICAL] partner_commissions    partner PARC-13, 2026-11: amount does not match base x rate: ... SUB-1301 R$ 500,00 x 25% = R$ 125,00, paid R$ 152,00. Overpaid by R$ 27,00.
+  [CRITICAL] partner_commissions    partner PARC-14, 2026-11: base does not match the charge: ... SUB-1402 base R$ 500,00, charged R$ 300,00 (Pro, R$ 300,00/month). At the rate paid, overpaid by R$ 40,00.
+  [CRITICAL] partner_commissions    partner PARC-15, 2026-11: paid twice for the same subscription: ... (SUB-1501): 1 extra line, R$ 30,00 paid more than once. ...
 ```
 
 The partners, coupons, plans, prices and amounts are all invented; only the level table and the rules come from JoomPulse. Full rules and acceptance criteria in [SPEC.md](SPEC.md) section 10.
 
-## Live run against a real n8n (added 2026-12-17)
+## Live run against a real n8n
 
 Everything above runs on generated data. To check the n8n side against the real thing, the watcher can now read executions straight from an n8n instance's REST API (`GET /api/v1/executions` with the `X-N8N-API-KEY` header), following `nextCursor` until the last page.
 
@@ -73,7 +73,7 @@ On 2026-12-17 a real n8n 2.50.15 ran on one laptop, reachable only from it (127.
 The export was read in 3 pages of 25 and saved as [data/n8n_real/n8n_executions.json](data/n8n_real/n8n_executions.json). The watcher on it ([examples/n8n_real/run_from_export.txt](examples/n8n_real/run_from_export.txt)):
 
 ```
-growth-ops-watch 2026-12-17: 2 critical, 5 warning.
+growth-ops-watch 2026-12-17: 2 critical, 5 warnings.
   [CRITICAL] consecutive_failures   Coupon attribution sync (n8n): 24 failed runs in a row since 10:57 UTC, still failing at the last run (11:20 UTC).
   [CRITICAL] missing_runs           Partner signups to CRM (n8n): No run since 11:09 UTC: silent for 12 min at the end of the window; it should run every minute.
   [WARNING ] slow_run               Commission statement build (n8n): Run at 11:00 UTC took 30 s, 15x the usual 2 s (median of 24 runs).
@@ -106,7 +106,7 @@ On the real systems, two settings matter. n8n has to save successful executions 
 From [examples/run_2026-12-16.txt](examples/run_2026-12-16.txt), on the sample day with planted failures. The flow names (Shopee, Mercado Livre, marketplace stock) and the USD partner payouts are a generic example of a growth team's stack, not JoomPulse's own systems; the watcher checks whatever flows `config.toml` lists. Only the commission part is built on JoomPulse's published rules.
 
 ```
-growth-ops-watch 2026-12-16: 13 critical, 5 warning.
+growth-ops-watch 2026-12-16: 13 critical, 5 warnings.
   [CRITICAL] consecutive_failures   Marketplace stock sync (n8n): 4 failed runs in a row since 20:01 UTC, still failing at the last run (23:01 UTC).
   [CRITICAL] missing_runs           Shopee orders import (make): No run since 18:05 UTC: silent for 5.9 h at the end of the window; it should run every 60 minutes.
   [CRITICAL] duplicate_payout       payout PO-20261216-007 (partner P-1007): Paid 2 times by the processor; 763.67 USD paid more than once.

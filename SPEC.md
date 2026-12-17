@@ -1,6 +1,6 @@
 # growth-ops-watch: specification
 
-Status: written before any code, then revised after an adversarial review of the first version (section 9 lists what changed and why). Section 10, the partner commission check, was added on 2026-12-17. The tests in `tests/` are the acceptance criteria in sections 8 and 10.
+Status: written before any code, then revised after an adversarial review of the first version (section 9 lists what changed and why). Section 10, the partner commission check, was added after that. The tests in `tests/` are the acceptance criteria in sections 8 and 10.
 
 ## 1. Problem
 
@@ -31,8 +31,8 @@ All inputs are files in one folder, so the tool can run against a copy of produc
 | `make_scenario_logs.json` | Make API, `GET /api/v2/scenarios/{scenarioId}/logs` | One response per scenario, keyed by the numeric `scenarioId`: `{"4281157": {"scenarioLogs": [...], "pg": {...}}}`. Each log has `status` (1 success, 2 warning, 3 error; absent while running or parked), `timestamp`, `duration` in ms, `operations`. Rows without a status or a RUNNING/WAITING display status (for example `type: modify`, a scenario edit) are not executions and are skipped. |
 | `payouts_calculated.csv` | Internal app | `payout_id, partner_id, amount, currency, period_end` |
 | `processor_statement.csv` | Payment processor statement | `transaction_id, payout_id, partner_id, amount, currency, paid_at, status` |
-| `subscriptions.json` | Billing export (added 2026-12-17, section 10) | `{"exported_at": ..., "subscriptions": [...]}`, each with `subscription_id, partner_id, coupon, customer_id, plan, monthly_amount_brl, status (active or cancelled), started_on, cancelled_on` |
-| `partner_commissions_paid.csv` | Commission payouts to partners (added 2026-12-17, section 10) | `payout_id, partner_id, period (YYYY-MM), subscription_id, base_brl, level, rate, amount_brl, paid_at`, one line per subscription per month |
+| `subscriptions.json` | Billing export (section 10) | `{"exported_at": ..., "subscriptions": [...]}`, each with `subscription_id, partner_id, coupon, customer_id, plan, monthly_amount_brl, status (active or cancelled), started_on, cancelled_on` |
+| `partner_commissions_paid.csv` | Commission payouts to partners (section 10) | `payout_id, partner_id, period (YYYY-MM), subscription_id, base_brl, level, rate, amount_brl, paid_at`, one line per subscription per month |
 
 Timestamps are ISO 8601 with a timezone. Money is read as exact decimals, never floats; NaN, infinite and negative amounts are rejected.
 
@@ -56,7 +56,7 @@ Every check has a stable name, a severity rule and thresholds in `config.toml`.
 | `duplicate_payout` | The same payout was paid more than once by the processor | any | Critical |
 | `payout_unmatched` | Calculated and not paid, paid and not calculated, paid a different amount, or paid to a different partner | amount (or difference) above 50.00 | Critical above 1,000.00, warning below; a different partner is always critical |
 | `daily_total_mismatch` | The day's totals disagree, per currency, and the per-payout alerts do not explain the gap | more than 50.00 not explained | Critical when more than 50.00 is unexplained; warning when the alerts above explain the gap; silent when only small noise is left |
-| `partner_commissions` (added 2026-12-17) | Last month's partner commissions do not follow the JoomPulse partner programme rules | see section 10 | Critical |
+| `partner_commissions` | Last month's partner commissions do not follow the JoomPulse partner programme rules | see section 10 | Critical |
 
 Notes on the rules:
 
@@ -80,7 +80,7 @@ Notes on the rules:
 
 ## 6. Out of scope (for this version)
 
-- Calling the Make or processor APIs directly. The loaders read exports. (n8n can be read from its API since 2026-12-17, section 11.)
+- Calling the Make or processor APIs directly. The loaders read exports. (n8n can also be read from its API, section 11.)
 - Sending alerts to Slack or email.
 - Multi-currency conversion. Totals are compared per currency; a payout with a different currency on each side is reported as a mismatch.
 - Fixing anything. The tool reports and suggests; a person decides.
@@ -124,7 +124,7 @@ An adversarial review of the first version found these problems. Each is reprodu
 | The right amount paid to the wrong partner was not caught | Critical alert |
 | Different currencies were summed into one total | Totals per currency |
 
-## 10. Partner commissions (added 2026-12-17)
+## 10. Partner commissions
 
 ### Why
 
@@ -180,7 +180,7 @@ An error already reported critical on an earlier day is reported as a warning ("
 
 Refunds, chargebacks, failed charges (the export has no invoices, so every monthly charge is taken as paid), prizes other than naming the one due, minimum payouts, and checking that the payout was actually sent (the processor statement covers USD payouts only).
 
-### Acceptance criteria (added 2026-12-17)
+### Acceptance criteria
 
 11. Each of the eight planted commission failures is reported once, critical, and nothing else from this check; the clean day stays at zero alerts. Planted and clean days from other seeds behave the same.
 12. Every level bound is tested on both sides, including revenue exactly on a bound.
@@ -191,7 +191,7 @@ Refunds, chargebacks, failed charges (the export has no invoices, so every month
 17. An amount that is not base x rate, a base that is not the charge and a line paid twice are each caught on hand-written input and on an edited copy of the clean day.
 18. A commission error pages once: on a later day it is a warning; on the same day, or with a changed amount, it is critical.
 
-### Changes after the second review (2026-12-17)
+### Changes after the second review
 
 A second adversarial review, in a clean context, confirmed the level table against the live page (zero differences) and then edited copies of the data. Tests in `tests/test_commission_review.py`.
 
@@ -201,13 +201,13 @@ A second adversarial review, in a clean context, confirmed the level table again
 | A base of 3,000.00 on a 150.00 monthly subscription passed with no alert | "Base does not match the charge", critical |
 | The same line twice passed with no alert | "Paid twice for the same subscription", critical |
 | The same five critical alerts every day from the 10th to the month's end | Paged once; a warning on later days |
-| A right rate under a wrong level label gave a critical alert of R$ 0.00; a rate of 30 was read as 3000% | The level is judged by the rate, the label alone is a warning; a rate above 1 exits `2` |
+| A right rate under a wrong level label gave a critical alert of R$ 0,00; a rate of 30 was read as 3000% | The level is judged by the rate, the label alone is a warning; a rate above 1 exits `2` |
 | A coupon with no partner stopped the whole run with exit `2` | Read, and reported as its own critical alert |
 | The docs said every reading accuses least; points D and F are literal | Docs now say "accuses less, or the most literal one" and name D and F |
 | The demo page counted the rules note as an evidence row | Not counted |
-| "The level X prize is due" named only the first level crossed and assumed it was not given | "Check that the prize(s) of levels ... were given", every level crossed |
+| "The level X prize is due" named only the first level crossed and assumed it was not given | "check that the prizes of levels ... were given", every level crossed |
 
-## 11. Reading n8n from its API (added 2026-12-17)
+## 11. Reading n8n from its API
 
 **Why.** The n8n format was taken from the documentation and the source. A live instance is the only way to know the watcher reads what n8n really returns.
 
@@ -224,6 +224,6 @@ A second adversarial review, in a clean context, confirmed the level table again
 
 **Acceptance criteria.**
 
-17. Every page is read: a fake API that pages like n8n returns all executions in order, and the cursor is passed back each time.
-18. An unreachable instance exits `2`, and the key appears in no output.
-19. The real export in `data/n8n_real/` (62 executions from n8n 2.50.15) is read unchanged, and the watcher reports exactly the three staged failures: 24 failures in a row, the switched-off workflow, and five slow runs.
+19. Every page is read: a fake API that pages like n8n returns all executions in order, and the cursor is passed back each time.
+20. An unreachable instance exits `2`, and the key appears in no output.
+21. The real export in `data/n8n_real/` (62 executions from n8n 2.50.15) is read unchanged, and the watcher reports exactly the three staged failures: 24 failures in a row, the switched-off workflow, and five slow runs.
