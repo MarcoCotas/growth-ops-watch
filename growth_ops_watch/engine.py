@@ -30,17 +30,29 @@ def infer_date(inputs: Inputs, tz: tzinfo) -> date:
     return max(counts, key=lambda d: (counts[d], d))
 
 
-def window_for(day: date, tz: tzinfo, as_of: datetime | None = None) -> checks.Window:
+def window_for(
+    day: date, tz: tzinfo, as_of: datetime | None = None, since: datetime | None = None
+) -> checks.Window:
+    """The day checked, cut short at as_of (the day is not over) or from since (nothing
+    existed before it, e.g. an n8n instance started that morning)."""
     start = datetime.combine(day, time(0, 0), tzinfo=tz)
     end = start + timedelta(days=1)
+    day_start, day_end = start, end
+    if since is not None:
+        if not day_start <= since < day_end:
+            raise InputError(
+                f"--since {since.isoformat()} is outside the day checked "
+                f"({day_start.isoformat()} to {day_end.isoformat()})"
+            )
+        start = since
     if as_of is not None:
-        if not start < as_of <= end:
+        if not start < as_of <= day_end:
             raise InputError(
                 f"--as-of {as_of.isoformat()} is outside the day checked "
                 f"({start.isoformat()} to {end.isoformat()})"
             )
         end = as_of
-    return checks.Window(start=start, end=end, full_day=end == start + timedelta(days=1))
+    return checks.Window(start=start, end=end, full_day=start == day_start and end == day_end)
 
 
 def payout_rows(inputs: Inputs, cfg: Config, day: date, window: checks.Window):
@@ -65,9 +77,12 @@ def payout_rows(inputs: Inputs, cfg: Config, day: date, window: checks.Window):
     return batch, payments, period_end
 
 
-def run_checks(inputs: Inputs, cfg: Config, day: date, window: checks.Window) -> Result:
+def run_checks(
+    inputs: Inputs, cfg: Config, day: date, window: checks.Window, n8n_only: bool = False
+) -> Result:
+    """n8n_only: only n8n executions were read, so only the n8n flows and the run checks."""
     runs = [r for r in inputs.runs if window.start <= r.started_at < window.end]
-    flows = cfg.flows
+    flows = [f for f in cfg.flows if f.source == "n8n"] if n8n_only else cfg.flows
     result = Result(alerts=[])
     alerts = result.alerts
 
@@ -88,6 +103,13 @@ def run_checks(inputs: Inputs, cfg: Config, day: date, window: checks.Window) ->
             factor=cfg.setting("slow_run", "factor"),
             min_runs=cfg.setting("slow_run", "min_runs"),
         )
+
+    if n8n_only:
+        why = "--n8n-only: only n8n executions were read"
+        for check in (*MONEY_CHECKS, "partner_commissions"):
+            result.skipped.append((check, why))
+        alerts.sort(key=lambda a: (SEVERITY_RANK.get(a.severity, 9), checks.CHECK_ORDER.index(a.check), a.subject))
+        return result
 
     batch_due = datetime.combine(day, cfg.payouts["checks_after"], tzinfo=window.start.tzinfo)
     if window.end < batch_due:

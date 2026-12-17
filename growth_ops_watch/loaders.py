@@ -326,21 +326,25 @@ def _read_csv(path: Path, required: list[str]) -> list[tuple[int, dict, str]]:
 
 def load_n8n(path: Path) -> list[Run]:
     """Read one response of the n8n public API, GET /api/v1/executions."""
-    payload = _read_json(path)
+    return parse_n8n(_read_json(path), path.name)
+
+
+def parse_n8n(payload, name: str) -> list[Run]:
+    """Turn an n8n executions payload (from a file or straight from the API) into runs."""
     items = payload.get("data") if isinstance(payload, dict) else None
     if not isinstance(items, list):
-        raise InputError(f"{path.name}: expected an object with a 'data' list (n8n API shape)")
+        raise InputError(f"{name}: expected an object with a 'data' list (n8n API shape)")
     if payload.get("nextCursor"):
         raise InputError(
-            f"{path.name}: nextCursor is set, so this is only one page of executions. "
+            f"{name}: nextCursor is set, so this is only one page of executions. "
             "Fetch every page (pass the cursor back until it is null) before running the checks."
         )
     runs = []
     for n, item in enumerate(items):
         if not isinstance(item, dict):
-            raise InputError(f"{path.name}: item {n} in 'data' is not an object")
+            raise InputError(f"{name}: item {n} in 'data' is not an object")
         ex_id = str(item.get("id", "?"))
-        where = f"{path.name} execution {ex_id}"
+        where = f"{name} execution {ex_id}"
         status = item.get("status")
         if status not in N8N_STATUSES:
             raise InputError(f"{where}: unknown status {status!r}")
@@ -579,11 +583,18 @@ class Inputs:
     commission_lines: list[CommissionLine] = field(default_factory=list)
 
 
-def load_inputs(data_dir: Path) -> Inputs:
+def load_inputs(data_dir: Path, n8n_only: bool = False, n8n_runs: list[Run] | None = None) -> Inputs:
+    """Read the input files. n8n_runs, when given, replaces the n8n file (read from the API).
+    n8n_only reads nothing but the n8n executions."""
     data_dir = Path(data_dir)
+    if n8n_only and n8n_runs is not None:
+        return Inputs(runs=n8n_runs, payouts=[], payments=[])
     if not data_dir.is_dir():
         raise InputError(f"data folder not found: {data_dir}")
-    runs = load_n8n(data_dir / N8N_FILE) + load_make(data_dir / MAKE_FILE)
+    n8n = n8n_runs if n8n_runs is not None else load_n8n(data_dir / N8N_FILE)
+    if n8n_only:
+        return Inputs(runs=n8n, payouts=[], payments=[])
+    runs = n8n + load_make(data_dir / MAKE_FILE)
     return Inputs(
         runs=runs,
         payouts=load_calculated(data_dir / CALCULATED_FILE),

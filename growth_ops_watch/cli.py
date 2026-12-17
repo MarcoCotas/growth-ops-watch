@@ -15,7 +15,7 @@ import traceback
 from datetime import date
 from pathlib import Path
 
-from . import loaders
+from . import loaders, n8n_api
 from .engine import infer_date, run_checks, window_for
 from .models import CRITICAL, InputError
 from .report import coverage, headline, write_reports
@@ -26,18 +26,26 @@ EXIT_OK, EXIT_CRITICAL, EXIT_BROKEN = 0, 1, 2
 def _run(args) -> int:
     try:
         cfg = loaders.load_config(Path(args.config))
-        inputs = loaders.load_inputs(Path(args.data))
+        n8n_runs = None
+        if args.n8n_api:
+            base_url, key = n8n_api.settings(Path(args.env_file))
+            payload, pages = n8n_api.fetch_executions(base_url, key)
+            n8n_runs = loaders.parse_n8n(payload, f"n8n API {base_url}")
+            print(f"Read {len(payload['data'])} executions in {pages} page(s) from {base_url}/api/v1/executions")
+        inputs = loaders.load_inputs(Path(args.data), n8n_only=args.n8n_only, n8n_runs=n8n_runs)
         tz = cfg.report["utc_offset"]
         day = date.fromisoformat(args.date) if args.date else infer_date(inputs, tz)
         as_of = loaders.parse_time(args.as_of, "--as-of") if args.as_of else None
-        window = window_for(day, tz, as_of)
+        since = loaders.parse_time(args.since, "--since") if args.since else None
+        window = window_for(day, tz, as_of, since)
     except (InputError, ValueError) as exc:
         print(f"growth-ops-watch: cannot read inputs: {exc}", file=sys.stderr)
         return EXIT_BROKEN
 
-    result = run_checks(inputs, cfg, day, window)
-    sources = [
-        loaders.N8N_FILE, loaders.MAKE_FILE, loaders.CALCULATED_FILE, loaders.STATEMENT_FILE,
+    result = run_checks(inputs, cfg, day, window, n8n_only=args.n8n_only)
+    n8n_source = "n8n API GET /api/v1/executions (every page)" if args.n8n_api else loaders.N8N_FILE
+    sources = [n8n_source] if args.n8n_only else [
+        n8n_source, loaders.MAKE_FILE, loaders.CALCULATED_FILE, loaders.STATEMENT_FILE,
         loaders.SUBSCRIPTIONS_FILE, loaders.COMMISSIONS_FILE,
     ]
     md_path, html_path = write_reports(
@@ -66,6 +74,21 @@ def main(argv: list[str] | None = None) -> int:
         "--as-of",
         help="ISO time to treat as 'now' when the day is not over yet, e.g. 2026-12-16T15:00:00Z",
     )
+    parser.add_argument(
+        "--since",
+        help="ISO time the window starts instead of midnight, when nothing ran before it "
+        "(e.g. an n8n instance started that day)",
+    )
+    parser.add_argument(
+        "--n8n-api", action="store_true",
+        help="read n8n executions from the instance's REST API (N8N_URL and N8N_API_KEY in .env) "
+        "instead of the n8n file",
+    )
+    parser.add_argument(
+        "--n8n-only", action="store_true",
+        help="check only the n8n flows; Make, payouts and commissions are not read",
+    )
+    parser.add_argument("--env-file", default=".env", help="file with N8N_URL and N8N_API_KEY (default: .env)")
     args = parser.parse_args(argv)
     try:
         return _run(args)
