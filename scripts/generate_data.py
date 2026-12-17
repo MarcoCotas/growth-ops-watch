@@ -10,6 +10,12 @@ streak threshold, a failed n8n execution that a retry completed, executions
 waiting for input, a scenario edit in the Make log, a failed processor attempt
 that was retried, and money differences below the thresholds.
 
+Both days also carry the November 2026 partner commissions (BRL) of an invented set
+of partners in the JoomPulse partner programme: the subscriptions they brought in
+and the commission lines paid for November. Only the level table and the rules come
+from the programme's public page (docs/joompulse-partner-rules.md); every partner,
+coupon, plan, price and amount is invented.
+
 Usage:  python scripts/generate_data.py [--out data]
 """
 
@@ -108,6 +114,54 @@ PLANTED = [
     },
 ]
 
+# The partner programme levels, from docs/joompulse-partner-rules.md. Written out here
+# again on purpose: the generator does not import the watcher, so a bug in one is not
+# copied into the other. (level, reached at this revenue in BRL, rate)
+JP_LEVELS = [
+    (1, 0, "0.20"), (2, 6000, "0.20"), (3, 6000, "0.25"), (4, 15000, "0.30"), (5, 40000, "0.35"),
+    (6, 100000, "0.40"), (7, 250000, "0.45"), (8, 500000, "0.50"), (9, 1000000, "0.50"),
+]
+# Invented plans and monthly prices. JoomPulse prices are not on the partner page.
+PLANS = [("Start", Decimal("150.00")), ("Pro", Decimal("300.00")), ("Ultra", Decimal("500.00"))]
+COMMISSION_PERIOD = "2026-11"
+COMMISSION_PAID_AT = "2026-12-05T12:00:00Z"
+
+PLANTED += [
+    {
+        "check": "partner_commissions",
+        "severity": "critical",
+        "subject": "partner PARC-05, 2026-11: should have moved up a level",
+        "what": (
+            "PARC-05's subscribers had paid R$ 36,600.00 by the end of September and R$ 40,750.00 by the end of "
+            "October, so November is level 5 (35%). November was paid at level 4 (30%)."
+        ),
+    },
+    {
+        "check": "partner_commissions",
+        "severity": "critical",
+        "subject": "partner PARC-07, 2026-11: wrong level applied",
+        "what": "PARC-07 is at level 3 (R$ 8,900.00 of revenue, 25%) but November was paid at level 5 (35%).",
+    },
+    {
+        "check": "partner_commissions",
+        "severity": "critical",
+        "subject": "partner PARC-08, 2026-11: commission on a subscription that paid nothing",
+        "what": "Subscription SUB-0803 was cancelled on 2026-10-18, so it was not charged in November, but November commission was paid on it.",
+    },
+    {
+        "check": "partner_commissions",
+        "severity": "critical",
+        "subject": "coupon CUPOM-09",
+        "what": "Subscription SUB-1091 belongs to PARC-10 but carries PARC-09's coupon CUPOM-09.",
+    },
+    {
+        "check": "partner_commissions",
+        "severity": "critical",
+        "subject": "partner PARC-11, 2026-11: commission not paid",
+        "what": "PARC-11's subscriptions were charged in November and no commission line was paid for the partner at all.",
+    },
+]
+
 NOISE = [
     "Seller signups to CRM fails at 05:00; a retry at 05:12 completes it (n8n sets `retrySuccessId` on the failed execution).",
     "Marketplace stock sync fails at 03:00 and 04:00 and succeeds at 05:00 (two failures, below the threshold of 3).",
@@ -118,6 +172,9 @@ NOISE = [
     "Payout ...-030 is calculated as 120.00 and paid as 119.60 (difference 0.40, below the 50.00 threshold).",
     "Payout ...-033 (12.50) is calculated but not paid (below the 50.00 threshold).",
     "Together the last two leave 12.90 that no alert explains, below the 50.00 the daily total allows.",
+    "Partner commissions: PARC-03's subscribers had paid exactly R$ 15,000.00 before November, the point where the page's level 3 range ends and level 4 begins. November was paid at level 3 (25%); the page allows either.",
+    "Partner commissions: subscription SUB-0490 was cancelled on 2026-12-03, after its November charge. Its status is `cancelled` today, and its November commission is still owed and paid.",
+    "Partner commissions: subscription SUB-0690 was cancelled on 2026-09-12. It has no November charge and no November commission line.",
 ]
 
 
@@ -286,12 +343,133 @@ def build_day(day: date, planted: bool, seed: int = SEED) -> dict[str, str]:
     for t, pid, partner, amount, paid_at, status in stmt_rows:
         w.writerow([t, pid, partner, f"{amount:.2f}", "USD", _iso(paid_at), status])
 
+    subs_json, commissions_csv = build_commissions(day, planted, seed)
     return {
         "n8n_executions.json": n8n_json,
         "make_scenario_logs.json": make_json,
         "payouts_calculated.csv": calc.getvalue(),
         "processor_statement.csv": stmt.getvalue(),
+        "subscriptions.json": subs_json,
+        "partner_commissions_paid.csv": commissions_csv,
     }
+
+
+def _months_later(d: date, n: int) -> date:
+    y, m = divmod(d.month - 1 + n, 12)
+    year, month = d.year + y, m + 1
+    last = (date(year + (month == 12), month % 12 + 1, 1) - timedelta(days=1)).day
+    return date(year, month, min(d.day, last))
+
+
+def _charges(sub: dict, before: date) -> int:
+    """How many monthly charges a subscription had before a date."""
+    start = date.fromisoformat(sub["started_on"])
+    stop = date.fromisoformat(sub["cancelled_on"]) if sub["cancelled_on"] else None
+    n = 0
+    while True:
+        c = _months_later(start, n)
+        if c >= before or (stop and c >= stop):
+            return n
+        n += 1
+
+
+def _level_for(revenue: Decimal) -> tuple[int, Decimal]:
+    level, rate = 1, Decimal("0.20")
+    for lv, from_brl, r in JP_LEVELS:
+        if revenue >= from_brl:
+            level, rate = lv, Decimal(r)
+    return level, rate
+
+
+def build_commissions(day: date, planted: bool, seed: int = SEED) -> tuple[str, str]:
+    """The partners' subscriptions and the commission paid for November 2026.
+
+    A separate random stream, so adding this did not change the other files.
+    """
+    rng = random.Random(f"{seed}-{day.isoformat()}-commissions")
+    period_start = date(2026, 11, 1)
+    period_end = date(2026, 12, 1)
+    exported = day - timedelta(days=1)
+    subs = []
+
+    def add(partner: str, n: int, plan: int, started: date, cancelled: date | None = None, coupon: str | None = None):
+        name, price = PLANS[plan]
+        subs.append({
+            "subscription_id": f"SUB-{partner[-2:]}{n:02d}",
+            "partner_id": partner,
+            "coupon": coupon or f"CUPOM-{partner[-2:]}",
+            "customer_id": f"CLI-{rng.randint(10000, 99999)}",
+            "plan": name,
+            "monthly_amount_brl": f"{price:.2f}",
+            "status": "cancelled" if cancelled else "active",
+            "started_on": started.isoformat(),
+            "cancelled_on": cancelled.isoformat() if cancelled else None,
+        })
+
+    # Partners with random histories. Each is a few dozen subscriptions over the last 16 months.
+    for p in (1, 2, 4, 6, 9, 10, 12):
+        partner = f"PARC-{p:02d}"
+        for n in range(1, rng.randint(4, 30) + 1):
+            started = date(2025, 8, 1) + timedelta(days=rng.randint(0, 470))  # up to 2026-11-14
+            cancelled = None
+            if rng.random() < 0.25:
+                cancelled = started + timedelta(days=rng.randint(20, 400))
+                if cancelled > exported:
+                    cancelled = None
+            add(partner, n, rng.randrange(3), started, cancelled)
+    # Fixed partners, so the planted failures and the noise sit exactly where they should.
+    for n in range(1, 4):  # PARC-03: 3 Ultra x 10 charges (Jan to Oct) = exactly R$ 15,000.00 before November
+        add("PARC-03", n, 2, date(2026, 1, 15))
+    for n in range(1, 9):  # PARC-05: 8 Ultra from January plus 1 Start from June: R$ 40,750.00 before November
+        add("PARC-05", n, 2, date(2026, 1, 10))
+    add("PARC-05", 9, 0, date(2026, 6, 10))
+    add("PARC-07", 1, 1, date(2026, 2, 3))  # PARC-07: R$ 8,900.00 before November, level 3
+    add("PARC-07", 2, 1, date(2026, 2, 3))
+    add("PARC-07", 3, 2, date(2026, 4, 20))
+    add("PARC-08", 1, 1, date(2026, 3, 5))
+    add("PARC-08", 2, 0, date(2026, 5, 22))
+    add("PARC-08", 3, 2, date(2026, 3, 5), cancelled=date(2026, 10, 18))
+    for n in range(1, 4):
+        add("PARC-11", n, rng.randrange(3), date(2026, 2, 1) + timedelta(days=rng.randint(0, 200)))
+    # Noise: cancelled after its November charge (still owed), and cancelled long before November.
+    add("PARC-04", 90, 1, date(2025, 11, 5), cancelled=date(2026, 12, 3))
+    add("PARC-06", 90, 0, date(2026, 2, 12), cancelled=date(2026, 9, 12))
+    # Planted: a PARC-10 subscription recorded with PARC-09's coupon.
+    add("PARC-10", 91, 1, date(2026, 7, 8), coupon="CUPOM-09" if planted else None)
+    subs.sort(key=lambda s: s["subscription_id"])
+
+    # Commission lines for November, computed the way the programme pays (see the rules doc).
+    rows = []
+    by_partner: dict[str, list[dict]] = {}
+    for sub in subs:
+        by_partner.setdefault(sub["partner_id"], []).append(sub)
+    for partner, psubs in sorted(by_partner.items()):
+        if planted and partner == "PARC-11":
+            continue  # planted: the partner was left out of the commission run
+        revenue = sum((Decimal(x["monthly_amount_brl"]) * _charges(x, period_start) for x in psubs), Decimal("0"))
+        level, rate = _level_for(revenue)
+        if partner == "PARC-03":
+            level, rate = 3, Decimal("0.25")  # noise: exactly on the level 3/4 bound, the lower level
+        if planted and partner == "PARC-05":
+            level, rate = 4, Decimal("0.30")  # planted: the level-up was missed
+        if planted and partner == "PARC-07":
+            level, rate = 5, Decimal("0.35")  # planted: a level it never reached
+        for sub in psubs:
+            charged = _charges(sub, period_end) - _charges(sub, period_start)
+            if charged == 0 and not (planted and sub["subscription_id"] == "SUB-0803"):
+                continue  # planted above: paid on a subscription cancelled in October
+            base = Decimal(sub["monthly_amount_brl"]) * max(charged, 1)
+            amount = (base * rate).quantize(Decimal("0.01"))
+            rows.append([
+                f"CM-{COMMISSION_PERIOD.replace('-', '')}-{partner}", partner, COMMISSION_PERIOD,
+                sub["subscription_id"], f"{base:.2f}", level, f"{rate:.2f}", f"{amount:.2f}", COMMISSION_PAID_AT,
+            ])
+    out = io.StringIO()
+    w = csv.writer(out, lineterminator="\n")
+    w.writerow(["payout_id", "partner_id", "period", "subscription_id", "base_brl", "level", "rate", "amount_brl", "paid_at"])
+    w.writerows(rows)
+    subs_json = json.dumps({"exported_at": f"{exported.isoformat()}T23:00:00Z", "subscriptions": subs}, indent=2) + "\n"
+    return subs_json, out.getvalue()
 
 
 def planted_doc() -> str:

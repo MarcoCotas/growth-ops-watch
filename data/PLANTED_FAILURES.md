@@ -18,6 +18,11 @@ shown, and that nothing else is reported.
 | 8 | `payout_unmatched` | warning | PO-20261216-022 | Payout PO-20261216-022 is calculated as 455.20 but paid as 545.20 (digits swapped). |
 | 9 | `payout_unmatched` | warning | TX-9000500 | Transaction TX-9000500 pays 320.00 against PO-20261216-041, which the app never calculated. |
 | 10 | `daily_total_mismatch` | critical | daily payout total | From payout 011 on, the processor takes a 2.00 fee off every payment. Each row is only 2.00 short, far below the 50.00 per-payout threshold, so only the daily total can see it: together with the noise below, more than 50.00 is missing that no other alert explains. |
+| 11 | `partner_commissions` | critical | partner PARC-05, 2026-11: should have moved up a level | PARC-05's subscribers had paid R$ 36,600.00 by the end of September and R$ 40,750.00 by the end of October, so November is level 5 (35%). November was paid at level 4 (30%). |
+| 12 | `partner_commissions` | critical | partner PARC-07, 2026-11: wrong level applied | PARC-07 is at level 3 (R$ 8,900.00 of revenue, 25%) but November was paid at level 5 (35%). |
+| 13 | `partner_commissions` | critical | partner PARC-08, 2026-11: commission on a subscription that paid nothing | Subscription SUB-0803 was cancelled on 2026-10-18, so it was not charged in November, but November commission was paid on it. |
+| 14 | `partner_commissions` | critical | coupon CUPOM-09 | Subscription SUB-1091 belongs to PARC-10 but carries PARC-09's coupon CUPOM-09. |
+| 15 | `partner_commissions` | critical | partner PARC-11, 2026-11: commission not paid | PARC-11's subscriptions were charged in November and no commission line was paid for the partner at all. |
 
 ## Noise that must NOT alert
 
@@ -32,6 +37,9 @@ These are normal things a real day contains. A watcher that alerts on them would
 - Payout ...-030 is calculated as 120.00 and paid as 119.60 (difference 0.40, below the 50.00 threshold).
 - Payout ...-033 (12.50) is calculated but not paid (below the 50.00 threshold).
 - Together the last two leave 12.90 that no alert explains, below the 50.00 the daily total allows.
+- Partner commissions: PARC-03's subscribers had paid exactly R$ 15,000.00 before November, the point where the page's level 3 range ends and level 4 begins. November was paid at level 3 (25%); the page allows either.
+- Partner commissions: subscription SUB-0490 was cancelled on 2026-12-03, after its November charge. Its status is `cancelled` today, and its November commission is still owed and paid.
+- Partner commissions: subscription SUB-0690 was cancelled on 2026-09-12. It has no November charge and no November commission line.
 
 `data/clean_day/` describes 2026-12-15: the same flows and partners, the same kind of
 noise, and no planted failures. It must produce zero alerts.
