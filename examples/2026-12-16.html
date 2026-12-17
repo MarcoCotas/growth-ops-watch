@@ -1,0 +1,57 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>growth-ops-watch 2026-12-16</title>
+<style>
+body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+h1 { font-size: 1.4rem; }
+.meta { color: #555; font-size: .9rem; }
+.headline { font-size: 1.1rem; font-weight: 600; margin: 1rem 0; }
+table { border-collapse: collapse; width: 100%; margin-bottom: 2rem; }
+th, td { text-align: left; padding: .4rem .6rem; border-bottom: 1px solid #ddd; vertical-align: top; }
+.alert { border-left: 4px solid #999; padding: .5rem 1rem; margin: 1.2rem 0; background: #fafafa; }
+.alert.critical { border-color: #b3261e; }
+.alert.warning { border-color: #b26a00; }
+.sev { font-weight: 700; font-size: .8rem; letter-spacing: .04em; }
+.critical .sev, td.critical { color: #b3261e; }
+.warning .sev, td.warning { color: #b26a00; }
+pre { background: #f0f0f0; padding: .6rem; overflow-x: auto; font-size: .8rem; }
+</style></head><body>
+<h1>growth-ops-watch report for 2026-12-16</h1>
+<p class="meta">Window checked: 2026-12-16T00:00:00+00:00 to 2026-12-17T00:00:00+00:00<br>Sources read: n8n_executions.json, make_runs.csv, payouts_calculated.csv, processor_statement.csv</p>
+<p class="headline">5 critical, 5 warning.</p>
+<table><tr><th>#</th><th>Severity</th><th>Check</th><th>About</th></tr>
+<tr><td><a href="#a1">1</a></td><td class="critical">CRITICAL</td><td><code>consecutive_failures</code></td><td>Partner payouts sync (n8n)</td></tr>
+<tr><td><a href="#a2">2</a></td><td class="critical">CRITICAL</td><td><code>missing_runs</code></td><td>Shopee orders import (make)</td></tr>
+<tr><td><a href="#a3">3</a></td><td class="critical">CRITICAL</td><td><code>duplicate_payout</code></td><td>payout PO-20261216-007 (partner P-1007)</td></tr>
+<tr><td><a href="#a4">4</a></td><td class="critical">CRITICAL</td><td><code>payout_unmatched</code></td><td>payout PO-20261216-015 (partner P-1015)</td></tr>
+<tr><td><a href="#a5">5</a></td><td class="critical">CRITICAL</td><td><code>daily_total_mismatch</code></td><td>daily payout total</td></tr>
+<tr><td><a href="#a6">6</a></td><td class="warning">WARNING</td><td><code>consecutive_failures</code></td><td>Mercado Livre listings refresh (make)</td></tr>
+<tr><td><a href="#a7">7</a></td><td class="warning">WARNING</td><td><code>missing_runs</code></td><td>Seller signups to CRM (n8n)</td></tr>
+<tr><td><a href="#a8">8</a></td><td class="warning">WARNING</td><td><code>slow_run</code></td><td>Seller signups to CRM (n8n)</td></tr>
+<tr><td><a href="#a9">9</a></td><td class="warning">WARNING</td><td><code>payout_unmatched</code></td><td>payout PO-20261216-022 (partner P-1022)</td></tr>
+<tr><td><a href="#a10">10</a></td><td class="warning">WARNING</td><td><code>payout_unmatched</code></td><td>transaction TX-9000500 (partner P-1041)</td></tr>
+</table>
+<div class="alert critical" id="a1"><div class="sev">CRITICAL &middot; consecutive_failures</div><h2>1. Partner payouts sync (n8n)</h2><p>4 failed runs in a row since 20:01 UTC, still failing at the last run (23:01 UTC).</p><p><strong>Suggested action:</strong> Open the last failed execution, read the error, and fix or pause the flow. Check what it should have moved since the first failure and replay it.</p><p>Evidence:</p><pre>n8n_executions.json execution 48250: workflowId=102 status=error startedAt=2026-12-16T20:01:38.385Z stoppedAt=2026-12-16T20:01:43.279Z
+n8n_executions.json execution 48251: workflowId=102 status=error startedAt=2026-12-16T21:01:04.799Z stoppedAt=2026-12-16T21:01:09.573Z
+n8n_executions.json execution 48254: workflowId=102 status=error startedAt=2026-12-16T22:01:13.866Z stoppedAt=2026-12-16T22:01:19.094Z
+n8n_executions.json execution 48256: workflowId=102 status=error startedAt=2026-12-16T23:01:32.576Z stoppedAt=2026-12-16T23:01:37.580Z</pre></div>
+<div class="alert critical" id="a2"><div class="sev">CRITICAL &middot; missing_runs</div><h2>2. Shopee orders import (make)</h2><p>No run since 18:05 UTC: silent for 5.9 h at the end of the window; it should run every 60 minutes.</p><p><strong>Suggested action:</strong> Check whether the flow was switched off or its trigger broke. Nothing has errored, so nobody else will notice. Backfill once it runs again.</p><p>Evidence:</p><pre>make_runs.csv line 43: Shopee orders import,7700041,success,801,2026-12-16T18:05:52Z</pre></div>
+<div class="alert critical" id="a3"><div class="sev">CRITICAL &middot; duplicate_payout</div><h2>3. payout PO-20261216-007 (partner P-1007)</h2><p>Paid 2 times by the processor; 662.95 USD paid more than once.</p><p><strong>Suggested action:</strong> Stop the next payout run for this partner, ask finance to recover or offset the extra amount, and find why the payout was sent twice (retry without an idempotency key is the usual cause).</p><p>Evidence:</p><pre>processor_statement.csv line 9: TX-9000008,PO-20261216-007,P-1007,662.95,USD,2026-12-16T09:11:24Z,paid
+processor_statement.csv line 10: TX-9000009,PO-20261216-007,P-1007,662.95,USD,2026-12-16T09:13:24Z,paid</pre></div>
+<div class="alert critical" id="a4"><div class="sev">CRITICAL &middot; payout_unmatched</div><h2>4. payout PO-20261216-015 (partner P-1015)</h2><p>Calculated 1,840.00 USD but no paid row in the processor statement.</p><p><strong>Suggested action:</strong> Check whether the payment failed or was never sent. The partner will ask about it; pay it or tell them why before they do.</p><p>Evidence:</p><pre>payouts_calculated.csv line 16: PO-20261216-015,P-1015,1840.00,USD,2026-12-15
+processor_statement.csv: no paid row for this payout_id</pre></div>
+<div class="alert critical" id="a5"><div class="sev">CRITICAL &middot; daily_total_mismatch</div><h2>5. daily payout total</h2><p>App calculated 52,257.13 USD across 40 payouts; processor paid 51,477.18 USD across 40 rows. Difference -779.95 USD.</p><p><strong>Suggested action:</strong> Do not approve the next payout run until the rows listed under duplicate_payout and payout_unmatched explain this difference. Whatever is left unexplained is below the per-row threshold and needs a line by line look.</p><p>Evidence:</p><pre>payouts_calculated.csv: 40 rows, sum 52257.13
+processor_statement.csv: 40 rows with status=paid, sum 51477.18
+explained by the payout alerts above: -767.05
+left over, from 2 payouts each differing by 50.00 or less: -12.90</pre></div>
+<div class="alert warning" id="a6"><div class="sev">WARNING &middot; consecutive_failures</div><h2>6. Mercado Livre listings refresh (make)</h2><p>3 failed runs in a row between 03:30 UTC and 05:30 UTC; it recovered afterwards.</p><p><strong>Suggested action:</strong> Confirm the records from the failed runs were picked up by the next successful run; if not, replay those runs.</p><p>Evidence:</p><pre>make_runs.csv line 9: Mercado Livre listings refresh,7700007,error,4,2026-12-16T03:30:43Z
+make_runs.csv line 11: Mercado Livre listings refresh,7700009,error,2,2026-12-16T04:30:00Z
+make_runs.csv line 13: Mercado Livre listings refresh,7700011,error,1,2026-12-16T05:30:04Z</pre></div>
+<div class="alert warning" id="a7"><div class="sev">WARNING &middot; missing_runs</div><h2>7. Seller signups to CRM (n8n)</h2><p>Silent for 4.0 h between 09:00 UTC and 13:00 UTC (about 3 scheduled runs missing); it came back afterwards.</p><p><strong>Suggested action:</strong> Find out why the schedule did not fire (paused, deploy, quota) and backfill the period it missed.</p><p>Evidence:</p><pre>n8n_executions.json execution 48230: workflowId=101 status=success startedAt=2026-12-16T09:00:57.900Z stoppedAt=2026-12-16T09:01:49.414Z
+n8n_executions.json execution 48235: workflowId=101 status=success startedAt=2026-12-16T13:00:58.879Z stoppedAt=2026-12-16T13:01:53.340Z</pre></div>
+<div class="alert warning" id="a8"><div class="sev">WARNING &middot; slow_run</div><h2>8. Seller signups to CRM (n8n)</h2><p>Run at 15:01 UTC took 30.4 min, 48x the usual 38 s (median of 21 runs).</p><p><strong>Suggested action:</strong> Look at which node was slow. Usually an API rate limit or a much bigger batch than normal; check the next runs are not overlapping.</p><p>Evidence:</p><pre>n8n_executions.json execution 48240: workflowId=101 status=success startedAt=2026-12-16T15:01:19.514Z stoppedAt=2026-12-16T15:31:41.917Z</pre></div>
+<div class="alert warning" id="a9"><div class="sev">WARNING &middot; payout_unmatched</div><h2>9. payout PO-20261216-022 (partner P-1022)</h2><p>App calculated 455.20 USD, processor paid 545.20 USD (difference 90.00).</p><p><strong>Suggested action:</strong> Find which side is right. If the app changed after the payout file was sent, pay or recover the difference; if the file was edited by hand, find who and why.</p><p>Evidence:</p><pre>payouts_calculated.csv line 23: PO-20261216-022,P-1022,455.20,USD,2026-12-15
+processor_statement.csv line 24: TX-9000023,PO-20261216-022,P-1022,545.20,USD,2026-12-16T09:27:31Z,paid</pre></div>
+<div class="alert warning" id="a10"><div class="sev">WARNING &middot; payout_unmatched</div><h2>10. transaction TX-9000500 (partner P-1041)</h2><p>Processor paid 320.00 USD with payout reference PO-20261216-041, which the app never calculated.</p><p><strong>Suggested action:</strong> Find who sent this payment. A payout outside the app is either a manual correction that needs recording or money that should not have left.</p><p>Evidence:</p><pre>processor_statement.csv line 42: TX-9000500,PO-20261216-041,P-1041,320.00,USD,2026-12-16T09:55:56Z,paid
+payouts_calculated.csv: no row with this payout_id</pre></div>
+</body></html>

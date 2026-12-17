@@ -1,0 +1,13 @@
+growth-ops-watch 2026-12-16: 5 critical, 5 warning.
+  [CRITICAL] consecutive_failures   Partner payouts sync (n8n): 4 failed runs in a row since 20:01 UTC, still failing at the last run (23:01 UTC).
+  [CRITICAL] missing_runs           Shopee orders import (make): No run since 18:05 UTC: silent for 5.9 h at the end of the window; it should run every 60 minutes.
+  [CRITICAL] duplicate_payout       payout PO-20261216-007 (partner P-1007): Paid 2 times by the processor; 662.95 USD paid more than once.
+  [CRITICAL] payout_unmatched       payout PO-20261216-015 (partner P-1015): Calculated 1,840.00 USD but no paid row in the processor statement.
+  [CRITICAL] daily_total_mismatch   daily payout total: App calculated 52,257.13 USD across 40 payouts; processor paid 51,477.18 USD across 40 rows. Difference -779.95 USD.
+  [WARNING ] consecutive_failures   Mercado Livre listings refresh (make): 3 failed runs in a row between 03:30 UTC and 05:30 UTC; it recovered afterwards.
+  [WARNING ] missing_runs           Seller signups to CRM (n8n): Silent for 4.0 h between 09:00 UTC and 13:00 UTC (about 3 scheduled runs missing); it came back afterwards.
+  [WARNING ] slow_run               Seller signups to CRM (n8n): Run at 15:01 UTC took 30.4 min, 48x the usual 38 s (median of 21 runs).
+  [WARNING ] payout_unmatched       payout PO-20261216-022 (partner P-1022): App calculated 455.20 USD, processor paid 545.20 USD (difference 90.00).
+  [WARNING ] payout_unmatched       transaction TX-9000500 (partner P-1041): Processor paid 320.00 USD with payout reference PO-20261216-041, which the app never calculated.
+Report: examples\2026-12-16.md and examples\2026-12-16.html
+exit code: 1
