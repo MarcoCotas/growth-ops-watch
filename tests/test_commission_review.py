@@ -3,7 +3,7 @@
 The review edited a copy of the clean day and ran the watcher. Before these fixes:
 an amount ten times base x rate, a base twenty times the charge, and the same line
 twice all passed with no alert; a correct rate under the wrong level label raised a
-critical alert of R$ 0.00; a rate written as 30 instead of 0.30 was read as 3000%;
+critical alert of R$ 0,00; a rate written as 30 instead of 0.30 was read as 3000%;
 a subscription with a coupon and no partner stopped the whole run.
 """
 
@@ -25,8 +25,8 @@ def test_amount_ten_times_base_x_rate_is_critical():
     alerts = run([sub("S1", price="450.00")], [line("S1", base="450.00", amount="900.00")])
     assert subjects(alerts) == [(CRITICAL, "partner PA, 2026-11: amount does not match base x rate")]
     assert alerts[0].amount == Decimal("810.00")
-    assert "S1 R$ 450.00 x 20% = R$ 90.00, paid R$ 900.00" in alerts[0].summary
-    assert "Overpaid by R$ 810.00." in alerts[0].summary
+    assert "S1 R$ 450,00 x 20% = R$ 90,00, paid R$ 900,00" in alerts[0].summary
+    assert "Overpaid by R$ 810,00." in alerts[0].summary
 
 
 def test_amount_off_by_the_tolerance_is_quiet_and_one_centavo_more_alerts():
@@ -36,7 +36,7 @@ def test_amount_off_by_the_tolerance_is_quiet_and_one_centavo_more_alerts():
 
 def test_amount_short_is_underpaid():
     alerts = run([sub("S1")], [line("S1", amount="2.00")])
-    assert "Underpaid by R$ 18.00." in alerts[0].summary
+    assert "Underpaid by R$ 18,00." in alerts[0].summary
 
 
 # Base against the charge ---------------------------------------------------------
@@ -44,7 +44,7 @@ def test_amount_short_is_underpaid():
 def test_inflated_base_is_critical():
     alerts = run([sub("S1", price="150.00")], [line("S1", base="3000.00")])
     assert subjects(alerts) == [(CRITICAL, "partner PA, 2026-11: base does not match the charge")]
-    assert "S1 base R$ 3,000.00, charged R$ 150.00" in alerts[0].summary
+    assert "S1 base R$ 3.000,00, charged R$ 150,00" in alerts[0].summary
     assert alerts[0].amount == Decimal("570.00")  # (3000 - 150) x 20%
 
 
@@ -80,7 +80,7 @@ def test_duplicate_line_is_not_also_judged_for_its_level():
     assert sorted(a.subject.split(": ")[1] for a in alerts) == ["paid twice for the same subscription",
                                                                "wrong level applied"]
     wrong = [a for a in alerts if "wrong level" in a.subject][0]
-    assert "on 1 line(s)" in wrong.summary
+    assert "on 1 line." in wrong.summary
 
 
 # The level is judged by the rate; the label alone is a warning ---------------------
@@ -90,13 +90,13 @@ def test_right_rate_under_a_lower_label_is_a_warning_naming_the_prize():
     alerts = run([with_revenue("15000.01")], [line("S-PA", base="15000.01", level=3, rate="0.30")])
     assert subjects(alerts) == [(WARNING, "partner PA, 2026-11: level recorded wrong")]
     assert "check that the level 4 prize was given" in alerts[0].summary
-    assert "R$ 0.00" not in alerts[0].summary
+    assert "R$ 0,00" not in alerts[0].summary
 
 
 def test_rate_between_two_level_rates_on_a_bound_is_wrong():
     alerts = run([with_revenue("15000.00")], [line("S-PA", base="15000.00", level=3, rate="0.27")])
     assert subjects(alerts) == [(CRITICAL, "partner PA, 2026-11: wrong level applied")]
-    assert "Overpaid by R$ 300.00." in alerts[0].summary  # 2% of 15,000
+    assert "Overpaid by R$ 300,00." in alerts[0].summary  # 2% of 15,000
 
 
 # Cancellation reasons and lines filed under another month --------------------------
@@ -126,7 +126,7 @@ def test_coupon_with_no_partner_is_one_alert_and_names_the_owner():
     alerts = run([sub("S1"), orphan], [line("S1")])
     assert subjects(alerts) == [(CRITICAL, "coupon C-PA: subscription with no partner")]
     assert "belong to PA" in alerts[0].summary
-    assert "charged R$ 100.00 in November 2026" in alerts[0].summary
+    assert "charged R$ 100,00 in November 2026" in alerts[0].summary
 
 
 # Inputs ----------------------------------------------------------------------------
@@ -170,7 +170,7 @@ def test_subscription_with_no_partner_is_reported_and_the_run_goes_on(clean_dir,
     out = capsys.readouterr().out
     assert "subscription with no partner" in out
     assert out.count("[CRITICAL]") == 1  # the line paid on it to the coupon's owner is not judged twice
-    assert "1 commission line(s) for November 2026 were paid on them anyway, to PARC-01" in out
+    assert "1 commission line for November 2026 was paid on it anyway, to PARC-01" in out
 
 
 def test_each_review_edit_of_the_clean_day_alerts(clean_dir, tmp_path, capsys):

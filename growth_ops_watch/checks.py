@@ -13,7 +13,10 @@ from datetime import date, datetime, timedelta, timezone
 from decimal import ROUND_HALF_UP, Decimal
 from statistics import median
 
-from .models import CRITICAL, WARNING, Alert, CommissionLine, Flow, Level, Payment, Payout, Run, Subscription
+from .models import (
+    CRITICAL, WARNING, Alert, CommissionLine, Flow, Level, Payment, Payout, Run, Subscription, format_amount,
+    format_money,
+)
 
 CHECK_ORDER = [
     "consecutive_failures",
@@ -41,8 +44,8 @@ def _fmt_datetime(dt: datetime) -> str:
     return dt.astimezone(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
 
 
-def _fmt_money(value: Decimal) -> str:
-    return f"{value:,.2f}"
+def _fmt_money(value: Decimal, currency: str) -> str:
+    return format_amount(value, currency)
 
 
 def _runs_by_flow(runs: list[Run], flows: list[Flow]) -> dict[tuple[str, str], list[Run]]:
@@ -296,7 +299,7 @@ def duplicate_payout(payments: list[Payment]) -> list[Alert]:
                     severity=CRITICAL,
                     subject=f"payout {payout_id} (partner {rows[0].partner_id})",
                     summary=(
-                        f"Paid {len(rows)} times by the processor; {_fmt_money(extra)} {rows[0].currency} "
+                        f"Paid {len(rows)} times by the processor; {format_money(extra, rows[0].currency)} "
                         f"paid more than once."
                     ),
                     action=(
@@ -335,7 +338,7 @@ def payout_unmatched(
                         severity=severity(p.amount),
                         subject=f"payout {p.payout_id} (partner {p.partner_id})",
                         summary=(
-                            f"Calculated {_fmt_money(p.amount)} {p.currency} but no paid row in the "
+                            f"Calculated {format_money(p.amount, p.currency)} but no paid row in the "
                             f"processor statement."
                         ),
                         action=(
@@ -376,9 +379,9 @@ def payout_unmatched(
                     severity=severity(shown),
                     subject=f"payout {p.payout_id} (partner {p.partner_id})",
                     summary=(
-                        f"App calculated {_fmt_money(p.amount)} {p.currency}, processor paid "
-                        f"{_fmt_money(first.amount)} {first.currency}"
-                        + (f" (difference {_fmt_money(diff)})." if first.currency == p.currency else
+                        f"App calculated {format_money(p.amount, p.currency)}, processor paid "
+                        f"{format_money(first.amount, first.currency)}"
+                        + (f" (difference {_fmt_money(diff, p.currency)})." if first.currency == p.currency else
                            " (different currencies).")
                     ),
                     action=(
@@ -402,7 +405,7 @@ def payout_unmatched(
                         severity=severity(r.amount),
                         subject=f"transaction {r.transaction_id} (partner {r.partner_id})",
                         summary=(
-                            f"Processor paid {_fmt_money(r.amount)} {r.currency} with payout reference "
+                            f"Processor paid {format_money(r.amount, r.currency)} with payout reference "
                             f"{payout_id or '(empty)'}, which the app never calculated."
                         ),
                         action=(
@@ -465,15 +468,15 @@ def daily_total_mismatch(
             severity = CRITICAL
             action = (
                 "Do not approve the next payout run. The alerts above do not account for "
-                f"{_fmt_money(leftover)} {currency}: many small differences in the same direction usually "
+                f"{format_money(leftover, currency)}: many small differences in the same direction usually "
                 "mean a fee, a rounding rule or an exchange rate changed on one side. Compare a few rows line by line."
             )
         elif explained:
             severity = WARNING
             action = (
                 "The payout alerts above explain this difference; resolve them and the totals match. "
-                f"The {_fmt_money(leftover)} {currency} left over is within the normal noise "
-                f"({_fmt_money(max_unexplained)} allowed)."
+                f"The {format_money(leftover, currency)} left over is within the normal noise "
+                f"({_fmt_money(max_unexplained, currency)} allowed)."
             )
         else:
             continue  # only small noise, within the allowed left over
@@ -483,18 +486,18 @@ def daily_total_mismatch(
                 severity=severity,
                 subject=f"daily payout total ({currency})",
                 summary=(
-                    f"App calculated {_fmt_money(calc_total)} {currency} across {len(calc)} payouts; "
-                    f"processor paid {_fmt_money(paid_total)} {currency} across {len(paid)} rows. "
-                    f"Difference {_fmt_money(diff)} {currency}, of which {_fmt_money(leftover)} is not "
+                    f"App calculated {format_money(calc_total, currency)} across {len(calc)} payouts; "
+                    f"processor paid {format_money(paid_total, currency)} across {len(paid)} rows. "
+                    f"Difference {format_money(diff, currency)}, of which {_fmt_money(leftover, currency)} is not "
                     f"explained by any alert above."
                 ),
                 action=action,
                 evidence=[
                     f"payouts_calculated.csv: {len(calc)} rows in {currency}, sum {calc_total}",
                     f"processor_statement.csv: {len(paid)} rows in {currency} with status=paid, sum {paid_total}",
-                    f"explained by the payout alerts above: {_fmt_money(explained)}",
+                    f"explained by the payout alerts above: {_fmt_money(explained, currency)}",
                     f"left over, from {len(small)} payouts each differing by {min_amount} or less: "
-                    f"{_fmt_money(leftover)} (critical above {_fmt_money(max_unexplained)})",
+                    f"{_fmt_money(leftover, currency)} (critical above {_fmt_money(max_unexplained, currency)})",
                 ],
                 amount=abs(leftover),
                 currency=currency,
@@ -513,7 +516,12 @@ CENT = Decimal("0.01")
 
 
 def _brl(value: Decimal) -> str:
-    return f"R$ {value:,.2f}"
+    return format_money(value, "BRL")
+
+
+def _count(n: int, singular: str, plural: str | None = None) -> str:
+    """'1 line', '3 lines'."""
+    return f"{n} {singular if n == 1 else (plural or singular + 's')}"
 
 
 def _pct(rate: Decimal) -> str:
@@ -678,14 +686,19 @@ def partner_commissions(
                 severity=CRITICAL,
                 subject=f"coupon {coupon}: subscription with no partner",
                 summary=(
-                    f"{len(rows)} subscription(s) used coupon {coupon} but have no partner in the subscriptions "
+                    f"{_count(len(rows), 'subscription')} used coupon {coupon} but "
+                    f"{'has' if len(rows) == 1 else 'have'} no partner in the subscriptions "
                     f"export ({', '.join(s.subscription_id for s in rows)}), so no partner earns commission or "
-                    "level revenue on them. "
+                    f"level revenue on {'it' if len(rows) == 1 else 'them'}. "
                     + (f"Other subscriptions with this coupon belong to {', '.join(owners)}. " if owners else
                        "No other subscription carries this coupon. ")
-                    + (f"They were charged {_brl(base)} in {month}." if base else f"They had no charge in {month}.")
-                    + (f" {len(paid_anyway)} commission line(s) for {month} were paid on them anyway, to "
-                       f"{', '.join(sorted({ln.partner_id for ln in paid_anyway}))}; they are not judged further."
+                    + (f"{'It was' if len(rows) == 1 else 'They were'} charged {_brl(base)} in {month}." if base else
+                       f"{'It' if len(rows) == 1 else 'They'} had no charge in {month}.")
+                    + (f" {_count(len(paid_anyway), 'commission line')} for {month} "
+                       f"{'was' if len(paid_anyway) == 1 else 'were'} paid on "
+                       f"{'it' if len(rows) == 1 else 'them'} anyway, to "
+                       f"{', '.join(sorted({ln.partner_id for ln in paid_anyway}))}; "
+                       f"{'it is' if len(paid_anyway) == 1 else 'they are'} not judged further."
                        if paid_anyway else "")
                 ),
                 action=(
@@ -735,8 +748,10 @@ def partner_commissions(
                     severity=CRITICAL,
                     subject=f"partner {partner}, {period}: paid twice for the same subscription",
                     summary=(
-                        f"{len(subs_twice)} subscription(s) have more than one commission line for {month} "
-                        f"({', '.join(subs_twice)}): {len(extras)} extra line(s), {_brl(total)} paid more than once. "
+                        f"{_count(len(subs_twice), 'subscription')} {'has' if len(subs_twice) == 1 else 'have'} more "
+                        f"than one commission line for {month} "
+                        f"({', '.join(subs_twice)}): {_count(len(extras), 'extra line')}, {_brl(total)} paid more "
+                        "than once. "
                         "A subscription earns one commission a month."
                     ),
                     action=(
@@ -783,8 +798,8 @@ def partner_commissions(
                         severity=CRITICAL,
                         subject=f"partner {partner}, {period}: commission on a subscription that paid nothing",
                         summary=(
-                            f"Paid {_brl(total)} of commission for {month} on {len(no_charge)} subscription(s) that "
-                            f"were not charged that month: {'; '.join(reasons)}. The programme pays only while the "
+                            f"Paid {_brl(total)} of commission for {month} on {_count(len(no_charge), 'subscription')} that "
+                            f"{'was' if len(no_charge) == 1 else 'were'} not charged that month: {'; '.join(reasons)}. The programme pays only while the "
                             f"customer is a subscriber."
                         ),
                         action=(
@@ -816,7 +831,7 @@ def partner_commissions(
                     severity=CRITICAL,
                     subject=f"partner {partner}, {period}: amount does not match base x rate",
                     summary=(
-                        f"On {len(sums)} line(s) for {month} the amount paid is not the line's own base times its "
+                        f"On {_count(len(sums), 'line')} for {month} the amount paid is not the line's own base times its "
                         "rate: "
                         + "; ".join(
                             f"{ln.subscription_id} {_brl(ln.base_brl)} x {_pct(ln.rate)} = "
@@ -848,7 +863,7 @@ def partner_commissions(
                     severity=CRITICAL,
                     subject=f"partner {partner}, {period}: base does not match the charge",
                     summary=(
-                        f"On {len(bases)} line(s) the commission base is not what the subscription was charged in "
+                        f"On {_count(len(bases), 'line')} the commission base is not what the subscription was charged in "
                         f"{month}: "
                         + "; ".join(
                             f"{ln.subscription_id} base {_brl(ln.base_brl)}, charged "
@@ -892,7 +907,7 @@ def partner_commissions(
                         f"{month} was paid at {', '.join(sorted({_pct(ln.rate) for ln in missed}))} (recorded as "
                         f"level {', '.join(sorted({str(ln.level) for ln in missed}))}), but the partner had already "
                         f"reached level {low.level} ({_pct(low.rate)}). {where_level} Underpaid by {_brl(diff)} "
-                        f"on {len(missed)} line(s)"
+                        f"on {_count(len(missed), 'line')}"
                         + (f"; also {_prizes(crossed)}." if crossed else ".")
                     ),
                     action=(
@@ -926,7 +941,7 @@ def partner_commissions(
                     summary=(
                         f"{month} was paid as "
                         + ", ".join(sorted({f"level {ln.level} at {_pct(ln.rate)}" for ln in wrong_lines}))
-                        + f" on {len(wrong_lines)} line(s). {where_level} "
+                        + f" on {_count(len(wrong_lines), 'line')}. {where_level} "
                         + (f"Overpaid by {_brl(diff)}." if diff > 0 else f"Underpaid by {_brl(-diff)}.")
                     ),
                     action=(
@@ -950,7 +965,7 @@ def partner_commissions(
                         + ", ".join(sorted({_pct(ln.rate) for ln in mislabelled}))
                         + ") but recorded as level "
                         + ", ".join(sorted({str(ln.level) for ln in mislabelled}))
-                        + f" on {len(mislabelled)} line(s). {where_level} No money is wrong, but the partner's "
+                        + f" on {_count(len(mislabelled), 'line')}. {where_level} No money is wrong, but the partner's "
                         "dashboard shows the wrong level"
                         + (f"; {_prizes(below)}." if below else ".")
                     ),
@@ -977,12 +992,16 @@ def partner_commissions(
                         severity=CRITICAL,
                         subject=f"partner {partner}, {period}: commission not paid",
                         summary=(
-                            f"{len(unpaid)} subscription(s) of this partner were charged {_brl(base)} in {month} and "
-                            f"no commission was paid on them: {_brl(owed)} owed at {_pct(low.rate)} "
+                            f"{_count(len(unpaid), 'subscription')} of this partner "
+                            f"{'was' if len(unpaid) == 1 else 'were'} charged {_brl(base)} in {month} and "
+                            f"no commission was paid on {'it' if len(unpaid) == 1 else 'them'}: {_brl(owed)} owed at {_pct(low.rate)} "
                             f"(level {low.level})."
                             + (" No commission line at all for this partner this month." if not plines else "")
-                            + (f" {len(elsewhere)} line(s) for these subscriptions were paid after {month} under "
-                               "another period: check whether they are this month's commission filed under the wrong "
+                            + (f" {_count(len(elsewhere), 'line')} for "
+                               f"{'this subscription' if len(unpaid) == 1 else 'these subscriptions'} "
+                               f"{'was' if len(elsewhere) == 1 else 'were'} paid after {month} under "
+                               f"another period: check whether {'it is' if len(elsewhere) == 1 else 'they are'} "
+                               "this month's commission filed under the wrong "
                                "month." if elsewhere else "")
                         ),
                         action=(
@@ -990,7 +1009,7 @@ def partner_commissions(
                             "commission run (a new plan, a coupon typo, a partner missing from the run)."
                         ),
                         evidence=[where_level, *(s.evidence for s in unpaid),
-                                  f"{len(plines)} commission line(s) for this partner in {period}",
+                                  f"{_count(len(plines), 'commission line')} for this partner in {period}",
                                   *(ln.evidence for ln in elsewhere)],
                         amount=owed,
                         currency="BRL",

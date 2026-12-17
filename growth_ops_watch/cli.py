@@ -32,7 +32,7 @@ def _run(args) -> int:
             base_url, key = n8n_api.settings(Path(args.env_file))
             payload, pages = n8n_api.fetch_executions(base_url, key)
             n8n_runs = loaders.parse_n8n(payload, f"n8n API {base_url}")
-            print(f"Read {len(payload['data'])} executions in {pages} page(s) from {base_url}/api/v1/executions")
+            print(f"Read {len(payload['data'])} executions in {pages} page{'' if pages == 1 else 's'} from {base_url}/api/v1/executions")
         inputs = loaders.load_inputs(Path(args.data), n8n_only=args.n8n_only, n8n_runs=n8n_runs)
         tz = cfg.report["utc_offset"]
         day = date.fromisoformat(args.date) if args.date else infer_date(inputs, tz)

@@ -102,7 +102,7 @@ def test_n8n_only_from_api_runs_only_run_checks(tmp_path, monkeypatch, capsys):
     ])
     out = capsys.readouterr().out
     assert code == 1
-    assert "Read 5 executions in 3 page(s)" in out
+    assert "Read 5 executions in 3 pages" in out
     assert "Marketplace stock sync (n8n): 5 failed runs in a row" in out
     assert "(make)" not in out  # Make flows in the config are not checked in --n8n-only
     assert "Not run: partner_commissions, --n8n-only" in out

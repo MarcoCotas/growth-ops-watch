@@ -147,7 +147,7 @@ def main(argv: list[str] | None = None) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
     fetched_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    print(f"Read {len(payload['data'])} executions in {pages} page(s) of up to {args.limit} from {base_url} "
+    print(f"Read {len(payload['data'])} executions in {pages} page{'' if pages == 1 else 's'} of up to {args.limit} from {base_url} "
           f"at {fetched_at}. Wrote {out}.")
     return 0
 

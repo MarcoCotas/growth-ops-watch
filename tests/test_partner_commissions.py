@@ -121,14 +121,14 @@ def test_lines_of_other_months_are_ignored():
 def test_just_over_a_bound_and_paid_at_the_old_level_is_a_missed_level_up():
     alerts = run([with_revenue("15000.01")], [line("S-PA", base="15000.01", level=3, rate="0.25")])
     assert [(a.severity, a.subject) for a in alerts] == [(CRITICAL, "partner PA, 2026-11: should have moved up a level")]
-    assert "Underpaid by R$ 750.00" in alerts[0].summary  # 15,000.01 x 5%, rounded
+    assert "Underpaid by R$ 750,00" in alerts[0].summary  # 15,000.01 x 5%, rounded
     assert "check that the level 4 prize was given" in alerts[0].summary
 
 
 def test_kept_at_level_2_after_passing_6000_is_flagged_even_at_the_same_rate_as_level_1():
     alerts = run([with_revenue("7000.00")], [line("S-PA", base="7000.00", level=2, rate="0.20")])
     assert len(alerts) == 1 and "should have moved up" in alerts[0].subject
-    assert "Underpaid by R$ 350.00" in alerts[0].summary
+    assert "Underpaid by R$ 350,00" in alerts[0].summary
 
 
 def test_a_jump_of_two_levels_names_both_prizes():
@@ -142,13 +142,13 @@ def test_a_jump_of_two_levels_names_both_prizes():
 def test_paid_above_the_level_reached_is_overpaid():
     alerts = run([sub("S1")], [line("S1", level=5, rate="0.35")])
     assert [a.subject for a in alerts] == ["partner PA, 2026-11: wrong level applied"]
-    assert "Overpaid by R$ 15.00" in alerts[0].summary
+    assert "Overpaid by R$ 15,00" in alerts[0].summary
 
 
 def test_right_level_with_the_wrong_rate():
     alerts = run([sub("S1")], [line("S1", level=1, rate="0.25")])
     assert [a.subject for a in alerts] == ["partner PA, 2026-11: wrong level applied"]
-    assert "Overpaid by R$ 5.00" in alerts[0].summary
+    assert "Overpaid by R$ 5,00" in alerts[0].summary
 
 
 def test_level_too_high_at_the_same_rate_is_a_warning_that_no_money_is_wrong():
@@ -202,7 +202,7 @@ def test_two_coupons_for_one_partner_are_fine():
 def test_one_subscription_left_out():
     alerts = run([sub("S1"), sub("S2", price="300.00")], [line("S1")])
     assert [a.subject for a in alerts] == ["partner PA, 2026-11: commission not paid"]
-    assert "R$ 60.00 owed at 20% (level 1)" in alerts[0].summary
+    assert "R$ 60,00 owed at 20% (level 1)" in alerts[0].summary
     assert "No commission line at all" not in alerts[0].summary
 
 
@@ -218,7 +218,7 @@ def test_missing_amount_at_the_tolerance_is_quiet_and_above_alerts():
 
 def test_owed_on_a_bound_uses_the_lower_rate():
     alerts = run([with_revenue("15000.00")], [])
-    assert "R$ 3,750.00 owed at 25% (level 3)" in alerts[0].summary
+    assert "R$ 3.750,00 owed at 25% (level 3)" in alerts[0].summary
 
 
 # When the check runs ---------------------------------------------------------------

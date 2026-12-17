@@ -540,7 +540,7 @@ def load_subscriptions(path: Path) -> list[Subscription]:
                 cancelled_on=cancelled,
                 evidence=(
                     f"{where}: partner={item['partner_id']} coupon={item['coupon']} customer={item['customer_id']} "
-                    f"plan={item['plan']} R$ {item['monthly_amount_brl']}/month status={status} "
+                    f"plan={item['plan']} monthly_amount_brl={item['monthly_amount_brl']} status={status} "
                     f"started_on={item['started_on']} cancelled_on={item['cancelled_on']}"
                 ),
             )

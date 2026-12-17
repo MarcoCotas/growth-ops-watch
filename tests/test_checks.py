@@ -234,3 +234,12 @@ def test_event_driven_flow_with_too_few_runs_in_a_day_is_a_warning():
 def test_no_runs_message_shows_dates():
     alerts = checks.missing_runs([], FLOWS, WINDOW, gap_factor=1.5)
     assert "2026-12-16 00:00 UTC and 2026-12-17 00:00 UTC" in alerts[0].summary
+
+
+def test_money_is_written_the_way_each_currency_is_read():
+    from growth_ops_watch.models import format_money
+    assert format_money(Decimal("40750.00"), "BRL") == "R$ 40.750,00"
+    assert format_money(Decimal("1000000"), "BRL") == "R$ 1.000.000,00"
+    assert format_money(Decimal("90.5"), "BRL") == "R$ 90,50"
+    assert format_money(Decimal("1840.00"), "USD") == "1,840.00 USD"
+    assert format_money(Decimal("-735.23"), "USD") == "-735.23 USD"

@@ -8,6 +8,22 @@ CRITICAL = "critical"
 WARNING = "warning"
 
 
+def format_amount(value: Decimal, currency: str | None) -> str:
+    """A number with two decimals, grouped the way the currency is written: R$ amounts in the
+    Brazilian style (40.750,00), everything else in the English style (1,840.00)."""
+    text = f"{value:,.2f}"
+    if currency == "BRL":
+        text = text.translate(str.maketrans(",.", ".,"))
+    return text
+
+
+def format_money(value: Decimal, currency: str | None) -> str:
+    """R$ 40.750,00 for BRL, 1,840.00 USD for any other currency."""
+    if currency == "BRL":
+        return f"R$ {format_amount(value, currency)}"
+    return f"{format_amount(value, currency)} {currency}"
+
+
 class InputError(Exception):
     """The inputs or the config could not be read. The watcher itself is broken."""
 

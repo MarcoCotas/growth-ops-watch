@@ -42,7 +42,7 @@ def test_page_shows_the_run_and_every_alert(tmp_path):
     html = out.read_text(encoding="utf-8")
     assert "Built as a work sample for the JoomPulse growth team." in html
     assert "All data is invented" in html
-    assert "R$ 442.50" in html and "R$ 629.50" in html
+    assert "R$ 442,50" in html and "R$ 629,50" in html
     for a in run.alerts:
         assert a.subject.replace("&", "&amp;") in html or page.title_of(a) in html
     for lv in run.levels:
@@ -65,4 +65,4 @@ def test_more_lines_counts_only_the_rows_not_shown():
     rows = [e for e in parc05.evidence if e.startswith("partner_commissions_paid.csv")]
     assert len(rows) == 9
     # On screen: where_level, level bound and 2 rows shown; 7 rows left. In print: 1 row shown; 8 left.
-    assert "7 more line(s) in the" in html and "8 more line(s) in the full report" in html
+    assert "7 more lines in the" in html and "8 more lines in the full report" in html

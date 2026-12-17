@@ -20,7 +20,7 @@ def headline(alerts: list[Alert]) -> str:
     crit, warn = _counts(alerts)
     if not alerts:
         return "All clear: no alerts."
-    return f"{crit} critical, {warn} warning."
+    return f"{crit} critical, {warn} warning{'' if warn == 1 else 's'}."
 
 
 def coverage(ran: list[str], skipped: list[tuple[str, str]]) -> list[str]:
