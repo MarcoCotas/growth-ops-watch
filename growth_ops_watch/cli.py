@@ -12,7 +12,7 @@ from __future__ import annotations
 import argparse
 import sys
 import traceback
-from datetime import date
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import loaders, n8n_api
@@ -36,6 +36,12 @@ def _run(args) -> int:
         tz = cfg.report["utc_offset"]
         day = date.fromisoformat(args.date) if args.date else infer_date(inputs, tz)
         as_of = loaders.parse_time(args.as_of, "--as-of") if args.as_of else None
+        if as_of is None and args.n8n_api:
+            # Read live and the day is not over: check up to now, not to midnight, or every
+            # flow would look silent for the rest of the day.
+            now = datetime.now(timezone.utc)
+            if now.astimezone(tz).date() == day:
+                as_of = now
         since = loaders.parse_time(args.since, "--since") if args.since else None
         window = window_for(day, tz, as_of, since)
     except (InputError, ValueError) as exc:
@@ -72,7 +78,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--date", help="day to check, YYYY-MM-DD (default: the day with the most runs)")
     parser.add_argument(
         "--as-of",
-        help="ISO time to treat as 'now' when the day is not over yet, e.g. 2026-12-16T15:00:00Z",
+        help="ISO time to treat as 'now' when the day is not over yet, e.g. 2026-12-16T15:00:00Z "
+        "(with --n8n-api on today's date: the current time)",
     )
     parser.add_argument(
         "--since",

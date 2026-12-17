@@ -2,7 +2,7 @@
 --n8n-only and --since options of the CLI."""
 
 import json
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from conftest import ROOT
@@ -129,3 +129,25 @@ def test_since_moves_the_window_start_and_is_not_a_full_day():
     assert window.start == since and window.full_day is False
     with pytest.raises(InputError, match="--since"):
         engine.window_for(day, tz, since=datetime(2026, 12, 17, 1, 0, tzinfo=tz))
+
+
+def test_live_read_without_as_of_checks_up_to_now(tmp_path, monkeypatch, capsys):
+    now = datetime.now(timezone.utc).replace(microsecond=0)
+    if (now - timedelta(minutes=6)).date() != now.date():
+        pytest.skip("too close to midnight UTC for a same-day window")
+    executions = []
+    for n, minutes_ago in enumerate(range(5, 0, -1)):
+        start = (now - timedelta(minutes=minutes_ago)).strftime("%Y-%m-%dT%H:%M:%S.000Z")
+        executions.append({**_execution(n), "startedAt": start, "stoppedAt": start})
+    monkeypatch.setattr(n8n_api, "_http_get", FakeApi(executions[::-1], page_size=100))
+    monkeypatch.setenv(n8n_api.ENV_URL, "http://127.0.0.1:5678")
+    monkeypatch.setenv(n8n_api.ENV_KEY, KEY)
+    config = tmp_path / "minutely.toml"
+    text = (ROOT / "config.toml").read_text(encoding="utf-8").split("[[flows]]")[0]
+    config.write_text(text + '[[flows]]\nsource = "n8n"\nid = "Hc5wJ9tYb3EuF6gZ"\nname = "Minutely"\ninterval_minutes = 1\n',
+                      encoding="utf-8")
+    since = (now - timedelta(minutes=6)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    code = cli.main(["--n8n-api", "--n8n-only", "--config", str(config), "--out", str(tmp_path / "out"), "--since", since])
+    out = capsys.readouterr().out
+    assert code == 0, out
+    assert "All clear" in out
