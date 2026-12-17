@@ -239,7 +239,9 @@ def render(run: Run) -> str:
     ]
 
     for i, a in enumerate(top, start=1):
-        ev = a.evidence
+        # The rules note closes every commission alert's evidence; it is not a source row, so it is not
+        # shown in the card (the level table below names the source) nor counted in "more line(s)".
+        ev = [line for line in a.evidence if not line.startswith("(Rules as read from ")]
         shown = ev[:EVIDENCE_LINES]
         # Lines past PRINT_EVIDENCE carry their own line break, so hiding them in print leaves no blank line.
         pre = "".join(
@@ -291,7 +293,9 @@ def render(run: Run) -> str:
         )
     out += [
         "</table></div>",
-        '<p class="more">Payout amounts are in USD and commissions in BRL, so they are not ranked together. '
+        '<p class="more">The flow names (Shopee, Mercado Livre, marketplace stock) and the USD partner payouts '
+        "are a generic example of a growth team's automations, not JoomPulse's own systems, which we do not know. "
+        "Payout amounts are in USD and commissions in BRL, so they are not ranked together. "
         "Alerts about runs (a failing or silent flow) have no amount.</p>",
     ]
 
@@ -300,7 +304,8 @@ def render(run: Run) -> str:
         "<h2>The level table it checks against</h2>",
         f'<p>From <a href="{e(run.rules_source)}">{e(run.rules_source)}</a>, read on '
         f'{run.rules_read_on.isoformat()}. Where the page is open to more than one reading, the check takes the one '
-        'that accuses least; each choice is listed in <a href="joompulse-partner-rules.md">the transcription</a>.</p>',
+        'that accuses less, or the most literal one; each choice and why is listed in '
+        '<a href="joompulse-partner-rules.md">the transcription</a>.</p>',
         '<div class="wide screen-only"><table><tr><th>Level</th><th class="num">Revenue generated from</th><th class="num">Commission</th></tr>',
     ]
     for lv in run.levels:
@@ -325,7 +330,8 @@ def render(run: Run) -> str:
         "the payouts the app calculated, the processor statement, the subscriptions export and the commission lines paid.</li>",
         f"<li><strong>Runs {len(run.ran)} checks.</strong> Failing or silent flows, slow runs, payouts paid twice or "
         "not at all, daily totals that do not add up, and commissions against the level table: wrong level, missed "
-        "level-up, commission on a cancelled subscription, a coupon on two partners, commission not paid.</li>",
+        "level-up, an amount that is not base x rate, a base that is not the charge, a line paid twice, commission on a "
+        "cancelled subscription, a coupon on two partners or on none, commission not paid.</li>",
         "<li><strong>Writes the morning report.</strong> One alert per problem, with the source rows behind it and a "
         "suggested action. Exit code 1 on anything critical, so a scheduler or n8n can page someone.</li>",
         "<li><strong>Stays quiet on noise.</strong> A partner exactly on a level bound, a subscription cancelled after "

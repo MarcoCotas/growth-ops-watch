@@ -23,6 +23,9 @@ shown, and that nothing else is reported.
 | 13 | `partner_commissions` | critical | partner PARC-08, 2026-11: commission on a subscription that paid nothing | Subscription SUB-0803 was cancelled on 2026-10-18, so it was not charged in November, but November commission was paid on it. |
 | 14 | `partner_commissions` | critical | coupon CUPOM-09 | Subscription SUB-1091 belongs to PARC-10 but carries PARC-09's coupon CUPOM-09. |
 | 15 | `partner_commissions` | critical | partner PARC-11, 2026-11: commission not paid | PARC-11's subscriptions were charged in November and no commission line was paid for the partner at all. |
+| 16 | `partner_commissions` | critical | partner PARC-13, 2026-11: amount does not match base x rate | SUB-1301 (Ultra, R$ 500.00 at 25%) should pay R$ 125.00; the line pays R$ 152.00 (digits swapped). Level and rate on the line are right. |
+| 17 | `partner_commissions` | critical | partner PARC-14, 2026-11: base does not match the charge | SUB-1402 is a Pro subscription charged R$ 300.00 in November; its line uses a base of R$ 500.00 (the Ultra price). Rate and arithmetic are right. |
+| 18 | `partner_commissions` | critical | partner PARC-15, 2026-11: paid twice for the same subscription | SUB-1501 has two identical commission lines for November. |
 
 ## Noise that must NOT alert
 

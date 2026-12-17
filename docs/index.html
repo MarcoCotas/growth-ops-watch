@@ -112,10 +112,10 @@ footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line);
 <h1>The 3 costliest commission errors in the November 2026 partner payouts: R$ 442.50</h1>
 <p class="lede">The watcher checked last month's partner commissions against the programme's level table, plus a day of n8n and Make runs and partner payouts. These are the most expensive commission errors it found, each with the rows that prove it and what to do. Every number below is the watcher's own output on the sample data.</p>
 <div class="stats">
-<div class="stat crit"><b>10</b><span>critical alerts</span></div>
+<div class="stat crit"><b>13</b><span>critical alerts</span></div>
 <div class="stat warn"><b>5</b><span>warnings</span></div>
-<div class="stat"><b>5</b><span>commission alerts</span></div>
-<div class="stat"><b>R$ 532.50</b><span>commission paid wrong or not paid</span></div>
+<div class="stat"><b>8</b><span>commission alerts</span></div>
+<div class="stat"><b>R$ 629.50</b><span>commission paid wrong or not paid</span></div>
 </div>
 <section class="card" id="top1">
 <div class="rank">1 of 3 &middot; critical &middot; <code>partner_commissions</code></div>
@@ -129,7 +129,7 @@ footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line);
 level 5 starts at R$ 40,000.00 (config [partner_commissions] levels)
 partner_commissions_paid.csv line 46: CM-202611-PARC-05,PARC-05,2026-11,SUB-0501,500.00,4,0.30,150.00,2026-12-05T12:00:00Z<span class="extra">
 partner_commissions_paid.csv line 47: CM-202611-PARC-05,PARC-05,2026-11,SUB-0502,500.00,4,0.30,150.00,2026-12-05T12:00:00Z</span></pre>
-<p class="more"><span class="screen-only">8 more line(s) in the <a href="../examples/2026-12-16.html">full report</a>.</span><span class="print-only">9 more line(s) in the full report, examples/2026-12-16.html.</span></p>
+<p class="more"><span class="screen-only">7 more line(s) in the <a href="../examples/2026-12-16.html">full report</a>.</span><span class="print-only">8 more line(s) in the full report, examples/2026-12-16.html.</span></p>
 <p class="label">Action</p>
 <p class="action">Pay the R$ 207.50 difference with the next payout and update the partner&#x27;s level in the dashboard. The partner dashboard shows how far they are from the next level, so they may already have seen it.</p>
 </section>
@@ -142,8 +142,7 @@ partner_commissions_paid.csv line 47: CM-202611-PARC-05,PARC-05,2026-11,SUB-0502
 <p>Paid R$ 125.00 of commission for November 2026 on 1 subscription(s) that were not charged that month: SUB-0803 was cancelled on 2026-10-18. The programme pays only while the customer is a subscriber.</p>
 <p class="label">Evidence</p>
 <pre>partner_commissions_paid.csv line 66: CM-202611-PARC-08,PARC-08,2026-11,SUB-0803,500.00,3,0.25,125.00,2026-12-05T12:00:00Z
-subscriptions.json subscription SUB-0803: partner=PARC-08 coupon=CUPOM-08 customer=CLI-25190 plan=Ultra R$ 500.00/month status=cancelled started_on=2026-03-05 cancelled_on=2026-10-18
-(Rules as read from https://br.joompulse.com/jp-programa-parceiros/ on 2026-12-17.)</pre>
+subscriptions.json subscription SUB-0803: partner=PARC-08 coupon=CUPOM-08 customer=CLI-25190 plan=Ultra R$ 500.00/month status=cancelled started_on=2026-03-05 cancelled_on=2026-10-18</pre>
 <p class="label">Action</p>
 <p class="action">Take it off the next payout (tell the partner first, with the cancellation date) and check why the cancellation did not reach the commission run.</p>
 </section>
@@ -159,12 +158,12 @@ subscriptions.json subscription SUB-0803: partner=PARC-08 coupon=CUPOM-08 custom
 partner_commissions_paid.csv line 61: CM-202611-PARC-07,PARC-07,2026-11,SUB-0701,300.00,5,0.35,105.00,2026-12-05T12:00:00Z
 partner_commissions_paid.csv line 62: CM-202611-PARC-07,PARC-07,2026-11,SUB-0702,300.00,5,0.35,105.00,2026-12-05T12:00:00Z<span class="extra">
 partner_commissions_paid.csv line 63: CM-202611-PARC-07,PARC-07,2026-11,SUB-0703,500.00,5,0.35,175.00,2026-12-05T12:00:00Z</span></pre>
-<p class="more"><span class="screen-only">1 more line(s) in the <a href="../examples/2026-12-16.html">full report</a>.</span><span class="print-only">2 more line(s) in the full report, examples/2026-12-16.html.</span></p>
+<p class="more"><span class="print-only">1 more line(s) in the full report, examples/2026-12-16.html.</span></p>
 <p class="label">Action</p>
 <p class="action">Check how the level was set for this partner (a manual override, or revenue counted from another partner). Correct the level, then settle the difference on the next payout.</p>
 </section>
 <div class="lower"><div>
-<h2>Also in this morning's report (12)</h2>
+<h2>Also in this morning's report (15)</h2>
 <div class="wide"><table><tr><th>Severity</th><th class="hide-narrow">Check</th><th>About</th><th class="num">At stake</th></tr>
 <tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>consecutive_failures</code></td><td>Marketplace stock sync (n8n)</td><td class="num">&ndash;</td></tr>
 <tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>missing_runs</code></td><td>Shopee orders import (make)</td><td class="num">&ndash;</td></tr>
@@ -173,16 +172,19 @@ partner_commissions_paid.csv line 63: CM-202611-PARC-07,PARC-07,2026-11,SUB-0703
 <tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>daily_total_mismatch</code></td><td>daily payout total (USD)</td><td class="num">66.90 USD</td></tr>
 <tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>coupon CUPOM-09</td><td class="num">&ndash;</td></tr>
 <tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-11, 2026-11: commission not paid</td><td class="num">R$ 90.00</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-13, 2026-11: amount does not match base x rate</td><td class="num">R$ 27.00</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-14, 2026-11: base does not match the charge</td><td class="num">R$ 40.00</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-15, 2026-11: paid twice for the same subscription</td><td class="num">R$ 30.00</td></tr>
 <tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>consecutive_failures</code></td><td>Mercado Livre listings refresh (make)</td><td class="num">&ndash;</td></tr>
 <tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>missing_runs</code></td><td>Seller signups to CRM (n8n)</td><td class="num">&ndash;</td></tr>
 <tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>slow_run</code></td><td>Seller signups to CRM (n8n)</td><td class="num">&ndash;</td></tr>
 <tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>payout_unmatched</code></td><td>payout PO-20261216-022 (partner P-1022)</td><td class="num">88.00 USD</td></tr>
 <tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>payout_unmatched</code></td><td>transaction TX-9000500 (partner P-1041)</td><td class="num">320.00 USD</td></tr>
 </table></div>
-<p class="more">Payout amounts are in USD and commissions in BRL, so they are not ranked together. Alerts about runs (a failing or silent flow) have no amount.</p>
+<p class="more">The flow names (Shopee, Mercado Livre, marketplace stock) and the USD partner payouts are a generic example of a growth team's automations, not JoomPulse's own systems, which we do not know. Payout amounts are in USD and commissions in BRL, so they are not ranked together. Alerts about runs (a failing or silent flow) have no amount.</p>
 </div><div>
 <h2>The level table it checks against</h2>
-<p>From <a href="https://br.joompulse.com/jp-programa-parceiros/">https://br.joompulse.com/jp-programa-parceiros/</a>, read on 2026-12-17. Where the page is open to more than one reading, the check takes the one that accuses least; each choice is listed in <a href="joompulse-partner-rules.md">the transcription</a>.</p>
+<p>From <a href="https://br.joompulse.com/jp-programa-parceiros/">https://br.joompulse.com/jp-programa-parceiros/</a>, read on 2026-12-17. Where the page is open to more than one reading, the check takes the one that accuses less, or the most literal one; each choice and why is listed in <a href="joompulse-partner-rules.md">the transcription</a>.</p>
 <div class="wide screen-only"><table><tr><th>Level</th><th class="num">Revenue generated from</th><th class="num">Commission</th></tr>
 <tr><td>1</td><td class="num">R$ 0.00</td><td class="num">20%</td></tr>
 <tr><td>2</td><td class="num">R$ 6,000.00</td><td class="num">20%</td></tr>
@@ -199,7 +201,7 @@ partner_commissions_paid.csv line 63: CM-202611-PARC-07,PARC-07,2026-11,SUB-0703
 <h2>How it works</h2>
 <ol class="steps">
 <li><strong>Reads the exports.</strong> n8n executions (from the API or a file), Make scenario logs, the payouts the app calculated, the processor statement, the subscriptions export and the commission lines paid.</li>
-<li><strong>Runs 7 checks.</strong> Failing or silent flows, slow runs, payouts paid twice or not at all, daily totals that do not add up, and commissions against the level table: wrong level, missed level-up, commission on a cancelled subscription, a coupon on two partners, commission not paid.</li>
+<li><strong>Runs 7 checks.</strong> Failing or silent flows, slow runs, payouts paid twice or not at all, daily totals that do not add up, and commissions against the level table: wrong level, missed level-up, an amount that is not base x rate, a base that is not the charge, a line paid twice, commission on a cancelled subscription, a coupon on two partners or on none, commission not paid.</li>
 <li><strong>Writes the morning report.</strong> One alert per problem, with the source rows behind it and a suggested action. Exit code 1 on anything critical, so a scheduler or n8n can page someone.</li>
 <li><strong>Stays quiet on noise.</strong> A partner exactly on a level bound, a subscription cancelled after its last charge, a failure fixed by a retry: the tests check that none of these alert.</li>
 </ol>
@@ -208,12 +210,12 @@ partner_commissions_paid.csv line 63: CM-202611-PARC-07,PARC-07,2026-11,SUB-0703
 <li><a href="../SPEC.md">SPEC.md<small>Problem, every check, acceptance criteria</small></a></li>
 <li><a href="../growth_ops_watch/checks.py">checks.py<small>The checks, commissions included</small></a></li>
 <li><a href="../tests/">tests/<small>Planted failures, level bounds, clean days</small></a></li>
-<li><a href="../examples/2026-12-16.html">Full report<small>All 15 alerts with every evidence row</small></a></li>
+<li><a href="../examples/2026-12-16.html">Full report<small>All 18 alerts with every evidence row</small></a></li>
 <li><a href="joompulse-partner-rules.md">Partner rules<small>Transcription and the readings chosen</small></a></li>
 <li><a href="../README.md">README<small>How to run it, and a live n8n run</small></a></li>
 </ul>
 </div></div>
 <footer>
-Generated by <code>scripts/build_demo_page.py</code> from the watcher's run on <code>data/</code> for 2026-12-16 (10 critical, 5 warning, exit code 1). All data is invented except the level table.
+Generated by <code>scripts/build_demo_page.py</code> from the watcher's run on <code>data/</code> for 2026-12-16 (13 critical, 5 warning, exit code 1). All data is invented except the level table.
 </footer>
 </main></body></html>

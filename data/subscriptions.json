@@ -1705,6 +1705,83 @@
       "status": "active",
       "started_on": "2026-02-24",
       "cancelled_on": null
+    },
+    {
+      "subscription_id": "SUB-1301",
+      "partner_id": "PARC-13",
+      "coupon": "CUPOM-13",
+      "customer_id": "CLI-32065",
+      "plan": "Ultra",
+      "monthly_amount_brl": "500.00",
+      "status": "active",
+      "started_on": "2026-03-20",
+      "cancelled_on": null
+    },
+    {
+      "subscription_id": "SUB-1302",
+      "partner_id": "PARC-13",
+      "coupon": "CUPOM-13",
+      "customer_id": "CLI-59577",
+      "plan": "Ultra",
+      "monthly_amount_brl": "500.00",
+      "status": "active",
+      "started_on": "2026-03-20",
+      "cancelled_on": null
+    },
+    {
+      "subscription_id": "SUB-1303",
+      "partner_id": "PARC-13",
+      "coupon": "CUPOM-13",
+      "customer_id": "CLI-85187",
+      "plan": "Ultra",
+      "monthly_amount_brl": "500.00",
+      "status": "active",
+      "started_on": "2026-03-20",
+      "cancelled_on": null
+    },
+    {
+      "subscription_id": "SUB-1401",
+      "partner_id": "PARC-14",
+      "coupon": "CUPOM-14",
+      "customer_id": "CLI-13426",
+      "plan": "Pro",
+      "monthly_amount_brl": "300.00",
+      "status": "active",
+      "started_on": "2026-07-01",
+      "cancelled_on": null
+    },
+    {
+      "subscription_id": "SUB-1402",
+      "partner_id": "PARC-14",
+      "coupon": "CUPOM-14",
+      "customer_id": "CLI-30802",
+      "plan": "Pro",
+      "monthly_amount_brl": "300.00",
+      "status": "active",
+      "started_on": "2026-07-01",
+      "cancelled_on": null
+    },
+    {
+      "subscription_id": "SUB-1501",
+      "partner_id": "PARC-15",
+      "coupon": "CUPOM-15",
+      "customer_id": "CLI-93851",
+      "plan": "Start",
+      "monthly_amount_brl": "150.00",
+      "status": "active",
+      "started_on": "2026-05-10",
+      "cancelled_on": null
+    },
+    {
+      "subscription_id": "SUB-1502",
+      "partner_id": "PARC-15",
+      "coupon": "CUPOM-15",
+      "customer_id": "CLI-71897",
+      "plan": "Start",
+      "monthly_amount_brl": "150.00",
+      "status": "active",
+      "started_on": "2026-05-10",
+      "cancelled_on": null
     }
   ]
 }

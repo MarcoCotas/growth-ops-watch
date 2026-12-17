@@ -79,7 +79,7 @@ def test_reports_are_written_with_evidence(planted_dir, tmp_path):
     md = (out / f"{day}.md").read_text(encoding="utf-8")
     html = (out / f"{day}.html").read_text(encoding="utf-8")
     for text in (md, html):
-        assert "10 critical, 5 warning" in text
+        assert "13 critical, 5 warning" in text
         assert "n8n_executions.json execution" in text
         assert "processor_statement.csv line" in text
         assert "partner_commissions_paid.csv line" in text

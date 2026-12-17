@@ -260,7 +260,7 @@ def test_every_alert_names_the_rules_and_the_date_read(planted_dir):
         loaders.load_inputs(planted_dir), cfg, gen.PLANTED_DAY, engine.window_for(gen.PLANTED_DAY, cfg.report["utc_offset"])
     )
     mine = [a for a in result.alerts if a.check == "partner_commissions"]
-    assert len(mine) == 5
+    assert len(mine) == 8
     for a in mine:
         assert a.evidence[-1] == "(Rules as read from https://br.joompulse.com/jp-programa-parceiros/ on 2026-12-17.)"
 

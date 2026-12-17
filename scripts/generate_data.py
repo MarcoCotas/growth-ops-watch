@@ -160,6 +160,24 @@ PLANTED += [
         "subject": "partner PARC-11, 2026-11: commission not paid",
         "what": "PARC-11's subscriptions were charged in November and no commission line was paid for the partner at all.",
     },
+    {
+        "check": "partner_commissions",
+        "severity": "critical",
+        "subject": "partner PARC-13, 2026-11: amount does not match base x rate",
+        "what": "SUB-1301 (Ultra, R$ 500.00 at 25%) should pay R$ 125.00; the line pays R$ 152.00 (digits swapped). Level and rate on the line are right.",
+    },
+    {
+        "check": "partner_commissions",
+        "severity": "critical",
+        "subject": "partner PARC-14, 2026-11: base does not match the charge",
+        "what": "SUB-1402 is a Pro subscription charged R$ 300.00 in November; its line uses a base of R$ 500.00 (the Ultra price). Rate and arithmetic are right.",
+    },
+    {
+        "check": "partner_commissions",
+        "severity": "critical",
+        "subject": "partner PARC-15, 2026-11: paid twice for the same subscription",
+        "what": "SUB-1501 has two identical commission lines for November.",
+    },
 ]
 
 NOISE = [
@@ -436,6 +454,14 @@ def build_commissions(day: date, planted: bool, seed: int = SEED) -> tuple[str, 
     add("PARC-06", 90, 0, date(2026, 2, 12), cancelled=date(2026, 9, 12))
     # Planted: a PARC-10 subscription recorded with PARC-09's coupon.
     add("PARC-10", 91, 1, date(2026, 7, 8), coupon="CUPOM-09" if planted else None)
+    # Three partners for the line-level failures (added after the others, so earlier rows keep their
+    # random customer ids): a wrong amount, a wrong base, a line written twice.
+    for n in range(1, 4):  # PARC-13: 3 Ultra x 8 charges (Mar to Oct) = R$ 12,000.00, level 3
+        add("PARC-13", n, 2, date(2026, 3, 20))
+    add("PARC-14", 1, 1, date(2026, 7, 1))
+    add("PARC-14", 2, 1, date(2026, 7, 1))
+    add("PARC-15", 1, 0, date(2026, 5, 10))
+    add("PARC-15", 2, 0, date(2026, 5, 10))
     subs.sort(key=lambda s: s["subscription_id"])
 
     # Commission lines for November, computed the way the programme pays (see the rules doc).
@@ -459,11 +485,20 @@ def build_commissions(day: date, planted: bool, seed: int = SEED) -> tuple[str, 
             if charged == 0 and not (planted and sub["subscription_id"] == "SUB-0803"):
                 continue  # planted above: paid on a subscription cancelled in October
             base = Decimal(sub["monthly_amount_brl"]) * max(charged, 1)
+            sid = sub["subscription_id"]
+            if planted and sid == "SUB-1402":
+                base = PLANS[2][1]  # planted: the Ultra list price used as the base of a Pro subscription
             amount = (base * rate).quantize(Decimal("0.01"))
-            rows.append([
+            if planted and sid == "SUB-1301":
+                assert amount == Decimal("125.00")
+                amount = Decimal("152.00")  # planted: 125.00 typed with two digits swapped
+            row = [
                 f"CM-{COMMISSION_PERIOD.replace('-', '')}-{partner}", partner, COMMISSION_PERIOD,
-                sub["subscription_id"], f"{base:.2f}", level, f"{rate:.2f}", f"{amount:.2f}", COMMISSION_PAID_AT,
-            ])
+                sid, f"{base:.2f}", level, f"{rate:.2f}", f"{amount:.2f}", COMMISSION_PAID_AT,
+            ]
+            rows.append(row)
+            if planted and sid == "SUB-1501":
+                rows.append(list(row))  # planted: the same line written twice
     out = io.StringIO()
     w = csv.writer(out, lineterminator="\n")
     w.writerow(["payout_id", "partner_id", "period", "subscription_id", "base_brl", "level", "rate", "amount_brl", "paid_at"])
