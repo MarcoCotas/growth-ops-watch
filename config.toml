@@ -1,0 +1,70 @@
+# growth-ops-watch configuration.
+# Every threshold the checks use lives here, so it can be tuned without touching code.
+
+[report]
+currency_label = "USD"
+
+[checks.consecutive_failures]
+enabled = true
+threshold = 3            # this many failed runs in a row raises an alert
+
+[checks.missing_runs]
+enabled = true
+gap_factor = 1.5         # alert when a gap is longer than interval x gap_factor
+
+[checks.slow_run]
+enabled = true
+factor = 3.0             # alert when a run takes longer than factor x median
+min_runs = 5             # need at least this many finished runs to trust the median
+
+[checks.duplicate_payout]
+enabled = true
+
+[checks.payout_unmatched]
+enabled = true
+min_amount = "50.00"       # ignore unmatched amounts or differences at or below this
+critical_amount = "1000.00" # above this the alert is critical
+
+[checks.daily_total_mismatch]
+enabled = true
+tolerance = "1.00"         # alert when the two daily totals differ by more than this
+
+# The flows the team expects to exist. A flow listed here that never shows up
+# in the data is still checked: that is how a fully silent flow gets caught.
+# interval_minutes = 0 means event-driven (no schedule, never "silent").
+
+[[flows]]
+source = "n8n"
+id = "101"
+name = "Seller signups to CRM"
+interval_minutes = 60
+
+[[flows]]
+source = "n8n"
+id = "102"
+name = "Partner payouts sync"
+interval_minutes = 60
+
+[[flows]]
+source = "n8n"
+id = "103"
+name = "Daily KPI digest"
+interval_minutes = 1440
+
+[[flows]]
+source = "make"
+id = "Shopee orders import"
+name = "Shopee orders import"
+interval_minutes = 60
+
+[[flows]]
+source = "make"
+id = "Mercado Livre listings refresh"
+name = "Mercado Livre listings refresh"
+interval_minutes = 60
+
+[[flows]]
+source = "make"
+id = "Partner onboarding emails"
+name = "Partner onboarding emails"
+interval_minutes = 0
