@@ -185,3 +185,44 @@ def test_each_review_edit_of_the_clean_day_alerts(clean_dir, tmp_path, capsys):
     for what in ("amount does not match base x rate", "base does not match the charge",
                  "paid twice for the same subscription"):
         assert what in out
+
+
+# Paged once, not every day ------------------------------------------------------------
+
+def _run_day(data, out, day):
+    return cli.main(["--data", str(data), "--config", str(ROOT / "config.toml"), "--out", str(out), "--date", day])
+
+
+def _commission_lines(text):
+    return [ln for ln in text.splitlines() if "partner_commissions" in ln and ln.startswith("  [")]
+
+
+def test_commission_errors_page_once_then_stay_as_warnings(planted_dir, tmp_path, capsys):
+    out = tmp_path / "out"
+    _run_day(planted_dir, out, "2026-12-11")
+    first = _commission_lines(capsys.readouterr().out)
+    assert first and all("[CRITICAL]" in ln for ln in first)
+    _run_day(planted_dir, out, "2026-12-11")  # a rerun of the same day pages again
+    assert all("[CRITICAL]" in ln for ln in _commission_lines(capsys.readouterr().out))
+    _run_day(planted_dir, out, "2026-12-28")
+    later = _commission_lines(capsys.readouterr().out)
+    assert len(later) == len(first)
+    assert all("[WARNING ]" in ln and "Still open, first reported (critical) on 2026-12-11" in ln for ln in later)
+
+
+def test_a_changed_amount_pages_again(clean_dir, tmp_path, capsys):
+    out = tmp_path / "out"
+    _rewrite_lines(clean_dir, lambda rows: rows[0].update(amount_brl="900.00"))
+    _run_day(clean_dir, out, "2026-12-11")
+    _rewrite_lines(clean_dir, lambda rows: rows[0].update(amount_brl="950.00"))
+    capsys.readouterr()
+    assert _run_day(clean_dir, out, "2026-12-12") == 1
+
+
+def test_no_memory_pages_every_day(planted_dir, tmp_path, capsys):
+    out = tmp_path / "out"
+    _run_day(planted_dir, out, "2026-12-11")
+    capsys.readouterr()
+    cli.main(["--data", str(planted_dir), "--config", str(ROOT / "config.toml"), "--out", str(out),
+              "--date", "2026-12-28", "--no-memory"])
+    assert all("[CRITICAL]" in ln for ln in _commission_lines(capsys.readouterr().out))

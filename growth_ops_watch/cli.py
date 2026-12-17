@@ -10,13 +10,14 @@ Exit codes (see SPEC.md section 5):
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 import traceback
 from datetime import date, datetime, timezone
 from pathlib import Path
 
 from . import loaders, n8n_api
-from .engine import infer_date, run_checks, window_for
+from .engine import SEEN_FILE, SEVERITY_RANK, infer_date, mark_repeats, run_checks, window_for
 from .models import CRITICAL, InputError
 from .report import coverage, headline, write_reports
 
@@ -49,6 +50,19 @@ def _run(args) -> int:
         return EXIT_BROKEN
 
     result = run_checks(inputs, cfg, day, window, n8n_only=args.n8n_only)
+    if "partner_commissions" in result.ran and not args.no_memory:
+        seen_path = Path(args.out) / SEEN_FILE
+        try:
+            seen = json.loads(seen_path.read_text(encoding="utf-8")) if seen_path.exists() else {}
+            if not isinstance(seen, dict):
+                raise ValueError("expected an object")
+        except ValueError as exc:
+            print(f"growth-ops-watch: cannot read {seen_path}: {exc}", file=sys.stderr)
+            return EXIT_BROKEN
+        seen = mark_repeats(result.alerts, seen, day)
+        seen_path.parent.mkdir(parents=True, exist_ok=True)
+        seen_path.write_text(json.dumps(seen, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        result.alerts.sort(key=lambda a: SEVERITY_RANK.get(a.severity, 9))  # stable: keeps the check order
     n8n_source = "n8n API GET /api/v1/executions (every page)" if args.n8n_api else loaders.N8N_FILE
     sources = [n8n_source] if args.n8n_only else [
         n8n_source, loaders.MAKE_FILE, loaders.CALCULATED_FILE, loaders.STATEMENT_FILE,
@@ -94,6 +108,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--n8n-only", action="store_true",
         help="check only the n8n flows; Make, payouts and commissions are not read",
+    )
+    parser.add_argument(
+        "--no-memory", action="store_true",
+        help=f"do not read or write {SEEN_FILE} in the --out folder: every commission error is critical "
+        "again, even if an earlier day already reported it",
     )
     parser.add_argument("--env-file", default=".env", help="file with N8N_URL and N8N_API_KEY (default: .env)")
     args = parser.parse_args(argv)

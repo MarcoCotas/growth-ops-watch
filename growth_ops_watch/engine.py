@@ -8,7 +8,7 @@ from datetime import date, datetime, time, timedelta, tzinfo
 
 from . import checks
 from .loaders import Config, Inputs
-from .models import CRITICAL, Alert, InputError
+from .models import CRITICAL, WARNING, Alert, InputError
 
 SEVERITY_RANK = {CRITICAL: 0, "warning": 1}
 MONEY_CHECKS = ("duplicate_payout", "payout_unmatched", "daily_total_mismatch")
@@ -162,3 +162,30 @@ def run_checks(
 
     alerts.sort(key=lambda a: (SEVERITY_RANK.get(a.severity, 9), checks.CHECK_ORDER.index(a.check), a.subject))
     return result
+
+
+SEEN_FILE = "partner_commissions_seen.json"
+
+
+def mark_repeats(alerts: list[Alert], seen: dict[str, str], day: date) -> dict[str, str]:
+    """Page once for a commission error, not every day until it is fixed.
+
+    The commission check runs every day from `checks_from_day` to the end of the month,
+    on the same month's data, so an unfixed error would page someone each morning. A
+    critical commission alert already reported on an earlier day is kept in the report
+    as a warning that says when it was first reported. Rerunning the same day keeps it
+    critical. `seen` maps an alert (subject and amount) to the first day it was reported;
+    the updated map is returned for the caller to save.
+    """
+    out = dict(seen)
+    for a in alerts:
+        if a.check != "partner_commissions" or a.severity != CRITICAL:
+            continue
+        key = f"{a.subject} | {a.amount}"
+        first = out.get(key)
+        if first is not None and date.fromisoformat(first) < day:
+            a.severity = WARNING
+            a.summary = f"Still open, first reported (critical) on {first}. {a.summary}"
+        else:
+            out[key] = day.isoformat()
+    return out
