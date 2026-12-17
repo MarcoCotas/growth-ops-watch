@@ -16,7 +16,7 @@ Python 3.11 or newer, no dependencies to run. `pytest` only for the tests.
 
 ```
 python -m growth_ops_watch          # checks data/ and writes alerts/2026-12-16.md and .html
-python -m pytest                    # 243 tests
+python -m pytest                    # 257 tests
 ```
 
 `python scripts/generate_data.py` rebuilds the sample data from a fixed seed. Other options: `--data`, `--config`, `--out`, `--date`, and `--as-of` to run it partway through a day.
@@ -55,9 +55,37 @@ On the sample day it finds the five planted commission failures:
 
 The partners, coupons, plans, prices and amounts are all invented; only the level table and the rules come from JoomPulse. Full rules and acceptance criteria in [SPEC.md](SPEC.md) section 10.
 
+## Live run against a real n8n (added 2026-12-17)
+
+Everything above runs on generated data. To check the n8n side against the real thing, the watcher can now read executions straight from an n8n instance's REST API (`GET /api/v1/executions` with the `X-N8N-API-KEY` header), following `nextCursor` until the last page.
+
+On 2026-12-17 a real n8n 2.50.15 ran on one laptop, reachable only from it (127.0.0.1), with four small workflows created through its API. They ran for about 24 minutes and n8n recorded 62 executions. The workflows and their failures were staged for the demo: one calls a local port where nothing listens, one waits 30 s instead of 2 s on every fifth minute, and one was switched off at 11:10 UTC. The executions, their statuses and their times are n8n's own. Details in [data/n8n_real/SOURCE.md](data/n8n_real/SOURCE.md).
+
+The export was read in 3 pages of 25 and saved as [data/n8n_real/n8n_executions.json](data/n8n_real/n8n_executions.json). The watcher on it ([examples/n8n_real/run_from_export.txt](examples/n8n_real/run_from_export.txt)):
+
+```
+growth-ops-watch 2026-12-17: 2 critical, 5 warning.
+  [CRITICAL] consecutive_failures   Coupon attribution sync (n8n): 24 failed runs in a row since 10:57 UTC, still failing at the last run (11:20 UTC).
+  [CRITICAL] missing_runs           Partner signups to CRM (n8n): No run since 11:09 UTC: silent for 12 min at the end of the window; it should run every minute.
+  [WARNING ] slow_run               Commission statement build (n8n): Run at 11:00 UTC took 30 s, 15x the usual 2 s (median of 24 runs).
+  ... four more slow runs, at 11:05, 11:10, 11:15 and 11:20
+```
+
+The hourly workflow stays quiet, as it should. The first run against the live instance also found two false alerts the generated data had never triggered: a run of 0.5 s flagged as 5x slower than its usual 0.1 s, and a five-minute gap printed as "0.1 h". Both were reproduced as failing tests in [tests/test_live_n8n_findings.py](tests/test_live_n8n_findings.py) and then fixed (runs under 10 s are never slow; short gaps are shown in minutes). The run above is after the fix.
+
+To reproduce on your own machine (Python 3.11+, Node.js 24+; the first start installs n8n into .n8n-local/, a few minutes and about 1 GB):
+
+```
+python scripts/n8n_local/start_n8n.py      # n8n on 127.0.0.1:5678, leave it running
+python scripts/n8n_local/setup_n8n.py      # owner, API key into .env, four workflows; writes config.n8n_local.toml
+python -m growth_ops_watch --n8n-api --n8n-only --config config.n8n_local.toml --since <time printed by setup>
+```
+
+The setup prints the third command with the right `--since`. Wait 20 minutes or so before running it; when reading live it checks up to the current time. These three commands were run from an empty `.n8n-local/` on 2026-12-17: the install took about 4 minutes, and 7 minutes after setup the watcher read 21 executions and reported the failing workflow (critical) and two slow runs. `python scripts/n8n_local/setup_n8n.py switch-off "Partner signups to CRM"` switches one workflow off to see the silent-flow alert. `python -m growth_ops_watch.n8n_api --out <file>` saves an export instead of checking it. The key lives only in `.env`, which git ignores; it is sent in the request header and never printed or written anywhere else.
+
 ## Input formats
 
-- **n8n:** the response of the public API `GET /api/v1/executions`, as returned. If `nextCursor` is set the run stops: the checks need every page. A failure whose `retrySuccessId` is set was completed by a retry and does not count towards a streak.
+- **n8n:** the response of the public API `GET /api/v1/executions`, as returned. If `nextCursor` is set the run stops: the checks need every page. With `--n8n-api` the watcher fetches every page itself; with `--n8n-only` it reads nothing else. A failure whose `retrySuccessId` is set was completed by a retry and does not count towards a streak.
 - **Make:** the response of `GET /api/v2/scenarios/{scenarioId}/logs` for each scenario, keyed by the numeric `scenarioId` (a renamed scenario keeps its id). Status 1/2/3, `duration` in ms. Log rows that are not executions, such as a scenario edit, are skipped.
 - **Payouts:** CSV exports from the app and the processor. Only the day's batch is compared (by `period_end` and `paid_at`).
 - **Partner commissions:** `subscriptions.json` (a billing export: partner, coupon, customer, plan, monthly price in BRL, active or cancelled, start and cancellation dates) and `partner_commissions_paid.csv` (one line per subscription per month: base, level, rate, amount). Both formats are ours; the real ones depend on the billing system.
@@ -98,11 +126,12 @@ The tests check that each planted failure is reported with the right check and s
 2. **A coding agent implemented it.** I gave the brief: which sources, which checks, what counts as done. Claude Code wrote the spec, the code, the data generator and the tests. The first version took minutes, and the git history shows that.
 3. **An adversarial review by a second agent**, with a clean context and the brief to find what a demanding reviewer would reject. It ran the tool on edited copies of the data and checked the Make API documentation. It found real problems: the noise the docs called harmless raised a critical alert on a clean day, a bad config value crashed with the exit code that means "critical alert", the Make input format was invented, and an hourly run as the README then suggested gave 28 false criticals before the payout batch went out.
 4. **Reproduce, then fix.** Six of the findings went into [tests/test_review_findings.py](tests/test_review_findings.py) as failing tests in their own commit, before any fix. The next commit fixed them all and changed the Make input to the real API response. [SPEC.md](SPEC.md) section 9 lists each finding and the change.
+5. **A real n8n.** A local n8n instance replaced the generated n8n data for one run. It found two false alerts the generated data could not, handled the same way: failing tests first, then the fix (SPEC section 11).
 
 ## What I would do next with access to the real systems
 
-- Replace the file loaders with calls to the n8n and Make APIs, reading every page for the last 24 hours. The checks do not change.
-- Save one real response from each system as a test fixture. The sample data follows the documented formats, but it has not been checked against a live instance.
+- Do for Make what is now done for n8n: read the scenario logs from the API and keep a real response as a test fixture. The Make format follows the documentation but has not been checked against a live account.
+- Point `--n8n-api` at the team's real instance (read-only key), reading the last 24 hours instead of every execution the instance keeps.
 - Pull payouts from the internal app's database and the statement from the processor's API instead of CSV exports.
 - Send critical alerts to Slack with a link to the failed execution, and keep the daily report as a digest.
 - Keep a short history so `slow_run` compares against last week, not just today.

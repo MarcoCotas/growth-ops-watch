@@ -80,7 +80,7 @@ Notes on the rules:
 
 ## 6. Out of scope (for this version)
 
-- Calling the n8n, Make or processor APIs directly. The loaders read exports; swapping them for API clients is the next step, not this one.
+- Calling the Make or processor APIs directly. The loaders read exports. (n8n can be read from its API since 2026-12-17, section 11.)
 - Sending alerts to Slack or email.
 - Multi-currency conversion. Totals are compared per currency; a payout with a different currency on each side is reported as a mismatch.
 - Fixing anything. The tool reports and suggests; a person decides.
@@ -181,3 +181,24 @@ Refunds, chargebacks, failed charges (the export has no invoices, so every month
 14. The check does not run before `checks_from_day` or before `checks_after`, and says why.
 15. Missing or malformed subscription or commission files, and a bad level table, exit `2`.
 16. The level table in `config.toml` matches the transcription in `docs/joompulse-partner-rules.md`.
+
+## 11. Reading n8n from its API (added 2026-12-17)
+
+**Why.** The n8n format was taken from the documentation and the source. A live instance is the only way to know the watcher reads what n8n really returns.
+
+**How.** `--n8n-api` calls `GET {N8N_URL}/api/v1/executions?limit=100` with the `X-N8N-API-KEY` header and passes `nextCursor` back as `cursor` until it is null. The pages are joined into one payload of the same shape as a single response, so the loader and the checks are unchanged. `N8N_URL` and `N8N_API_KEY` come from the environment or a `.env` file ignored by git. The key goes only into the request header; error messages show the URL without its query and never the headers. `--n8n-only` reads no other input and runs only `consecutive_failures`, `missing_runs` and `slow_run` on the n8n flows; the money checks are listed as not run, with the reason. `--since` starts the window at a given time instead of midnight, for an instance that did not exist earlier that day. With `--n8n-api` and no `--as-of`, the window ends at the current time when the day checked is today, since a live read cannot see the rest of the day.
+
+**Failure handling.** Unreachable instance, an HTTP error, a body that is not JSON, a page without a `data` list, a `nextCursor` that does not move, or the same execution on two pages: exit `2` with the reason.
+
+**Changes found by the live run.**
+
+| Finding | Change |
+|---|---|
+| A 0.5 s run on a flow whose median is 0.1 s was reported as slow | `slow_run` ignores runs under `min_seconds` (10 by default) |
+| A five-minute gap was printed as "0.1 h" | Gaps under an hour are printed in minutes |
+
+**Acceptance criteria.**
+
+17. Every page is read: a fake API that pages like n8n returns all executions in order, and the cursor is passed back each time.
+18. An unreachable instance exits `2`, and the key appears in no output.
+19. The real export in `data/n8n_real/` (62 executions from n8n 2.50.15) is read unchanged, and the watcher reports exactly the three staged failures: 24 failures in a row, the switched-off workflow, and five slow runs.
