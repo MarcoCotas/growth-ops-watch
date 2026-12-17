@@ -162,7 +162,7 @@ def missing_runs(runs: list[Run], flows: list[Flow], window: Window, gap_factor:
                         subject=label,
                         summary=(
                             f"No runs at all between {_fmt_datetime(window.start)} and "
-                            f"{_fmt_datetime(window.end)}; it should run every {flow.interval_minutes} minutes."
+                            f"{_fmt_datetime(window.end)}; it should run every {_every(flow.interval_minutes)}."
                         ),
                         action="Check the flow is active and its trigger or schedule is still attached.",
                         evidence=[f"no rows for {flow.source} flow id {flow.id!r} in the inputs"],
@@ -202,7 +202,7 @@ def missing_runs(runs: list[Run], flows: list[Flow], window: Window, gap_factor:
                     subject=label,
                     summary=(
                         f"No run since {_fmt_time(times[-1])}: silent for {_hours(tail)} at the end of "
-                        f"the window; it should run every {flow.interval_minutes} minutes."
+                        f"the window; it should run every {_every(flow.interval_minutes)}."
                     ),
                     action=(
                         "Check whether the flow was switched off or its trigger broke. Nothing has "
@@ -219,6 +219,10 @@ def _evidence_at(flow_runs: list[Run], when: datetime) -> str:
         if r.started_at == when:
             return r.evidence
     return f"start of window {when.isoformat()}"
+
+
+def _every(minutes: int) -> str:
+    return "minute" if minutes == 1 else f"{minutes} minutes"
 
 
 def _hours(delta: timedelta) -> str:
