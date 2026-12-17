@@ -33,7 +33,7 @@ def coverage(ran: list[str], skipped: list[tuple[str, str]]) -> list[str]:
 def _all_clear(ran: list[str], skipped: list[tuple[str, str]]) -> str:
     if skipped:
         return "No alerts from the checks that ran. Some checks did not run (listed above)."
-    return "No alerts from any check: every flow ran on schedule and the payout totals match."
+    return "No alerts from any check: every flow ran on schedule and the payouts agree within the limits in config.toml."
 
 
 def to_markdown(
