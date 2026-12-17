@@ -18,7 +18,7 @@ Python 3.11 or newer, no dependencies to run. `pytest` only for the tests.
 
 ```
 python -m growth_ops_watch          # checks data/ and writes alerts/2026-12-16.md and .html
-python -m pytest                    # 287 tests
+python -m pytest                    # 288 tests
 ```
 
 `python scripts/generate_data.py` rebuilds the sample data from a fixed seed. Other options: `--data`, `--config`, `--out`, `--date`, `--as-of` to run it partway through a day, and `--no-memory` (see Partner commissions).
