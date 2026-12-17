@@ -29,7 +29,7 @@ Exit codes: `0` no critical alerts, `1` at least one critical alert, `2` the wat
 |---|---|---|
 | `consecutive_failures` | A flow failing N runs in a row | 3 |
 | `missing_runs` | A scheduled flow that went quiet, or an event-driven flow with no runs all day | gap over 1.5x its interval |
-| `slow_run` | A run far slower than that flow's usual | over 3x the median |
+| `slow_run` | A run far slower than that flow's usual | over 3x the median and at least 10 s |
 | `duplicate_payout` | The same payout paid twice | any |
 | `payout_unmatched` | Calculated but not paid, paid but not calculated, a different amount, or a different partner | over 50.00; critical over 1,000.00 |
 | `daily_total_mismatch` | Money missing from the day's totals that none of the alerts above explains | over 50.00 unexplained |

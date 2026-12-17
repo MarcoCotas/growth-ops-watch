@@ -102,6 +102,7 @@ def run_checks(
             runs, flows,
             factor=cfg.setting("slow_run", "factor"),
             min_runs=cfg.setting("slow_run", "min_runs"),
+            min_seconds=cfg.setting("slow_run", "min_seconds"),
         )
 
     if n8n_only:

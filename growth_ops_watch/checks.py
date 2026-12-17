@@ -222,11 +222,18 @@ def _evidence_at(flow_runs: list[Run], when: datetime) -> str:
 
 
 def _hours(delta: timedelta) -> str:
-    hours = delta.total_seconds() / 3600
-    return f"{hours:.1f} h"
+    """A gap in hours, or in minutes when under an hour (a 5-minute gap is not "0.1 h")."""
+    seconds = delta.total_seconds()
+    if seconds < 3600:
+        return f"{seconds / 60:.0f} min"
+    return f"{seconds / 3600:.1f} h"
 
 
-def slow_run(runs: list[Run], flows: list[Flow], factor: float, min_runs: int) -> list[Alert]:
+def slow_run(
+    runs: list[Run], flows: list[Flow], factor: float, min_runs: int, min_seconds: float = 10.0
+) -> list[Alert]:
+    """A run over factor x the flow's median. Runs under min_seconds are never slow: on a
+    flow that takes a tenth of a second, half a second is jitter, not a problem."""
     alerts = []
     for key, flow_runs in _runs_by_flow(runs, flows).items():
         finished = [r for r in flow_runs if r.duration_seconds is not None and r.status not in ("waiting", "running")]
@@ -236,7 +243,7 @@ def slow_run(runs: list[Run], flows: list[Flow], factor: float, min_runs: int) -
         if med <= 0:
             continue
         for r in finished:
-            if r.duration_seconds > factor * med:
+            if r.duration_seconds > factor * med and r.duration_seconds >= min_seconds:
                 alerts.append(
                     Alert(
                         check="slow_run",

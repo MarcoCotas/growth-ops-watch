@@ -52,7 +52,7 @@ Every check has a stable name, a severity rule and thresholds in `config.toml`.
 |---|---|---|---|
 | `consecutive_failures` | A flow failed N runs in a row | N = 3 | Critical if the streak is still going at the end of the window; warning if the flow recovered |
 | `missing_runs` | A scheduled flow was silent for longer than its interval allows; an event-driven flow had fewer runs in a full day than `min_runs_per_day` | gap > interval x 1.5 | Critical if the flow is still silent at the end of the window; warning if it came back, and for event-driven flows |
-| `slow_run` | A run took much longer than that flow usually does | > 3 x median duration, with at least 5 finished runs to compute the median | Warning |
+| `slow_run` | A run took much longer than that flow usually does | > 3 x median duration, with at least 5 finished runs to compute the median; runs under 10 s are never slow | Warning |
 | `duplicate_payout` | The same payout was paid more than once by the processor | any | Critical |
 | `payout_unmatched` | Calculated and not paid, paid and not calculated, paid a different amount, or paid to a different partner | amount (or difference) above 50.00 | Critical above 1,000.00, warning below; a different partner is always critical |
 | `daily_total_mismatch` | The day's totals disagree, per currency, and the per-payout alerts do not explain the gap | more than 50.00 not explained | Critical when more than 50.00 is unexplained; warning when the alerts above explain the gap; silent when only small noise is left |

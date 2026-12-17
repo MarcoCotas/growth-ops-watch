@@ -22,6 +22,7 @@ gap_factor = 1.5         # alert when a gap is longer than interval x gap_factor
 enabled = true
 factor = 3.0             # alert when a run takes longer than factor x median
 min_runs = 5             # need at least this many finished runs to trust the median
+min_seconds = 10.0       # a run shorter than this is never slow (sub-second jitter on fast flows)
 
 [checks.duplicate_payout]
 enabled = true

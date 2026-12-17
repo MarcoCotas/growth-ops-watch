@@ -138,7 +138,7 @@ def _levels(value):
 CHECK_SETTINGS = {
     "consecutive_failures": {"threshold": (_pos_int, 3)},
     "missing_runs": {"gap_factor": (_pos_float, 1.5)},
-    "slow_run": {"factor": (_pos_float, 3.0), "min_runs": (_pos_int, 5)},
+    "slow_run": {"factor": (_pos_float, 3.0), "min_runs": (_pos_int, 5), "min_seconds": (_pos_float, 10.0)},
     "duplicate_payout": {},
     "payout_unmatched": {"min_amount": (_money_setting, "50.00"), "critical_amount": (_money_setting, "1000.00")},
     "daily_total_mismatch": {"max_unexplained": (_money_setting, "50.00")},
