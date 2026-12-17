@@ -1,0 +1,275 @@
+{
+  "data": [
+    {
+      "id": "SmJCiTCAi4Yk8btv",
+      "name": "Partner signups to CRM",
+      "active": false,
+      "createdAt": "2026-12-17T10:56:39.520Z",
+      "updatedAt": "2026-12-17T10:56:39.520Z",
+      "nodes": [
+        {
+          "id": "1f7c14b7-9740-49fa-995c-f197c6e432e2",
+          "name": "Schedule",
+          "type": "n8n-nodes-base.scheduleTrigger",
+          "typeVersion": 1.2,
+          "position": [
+            0,
+            0
+          ],
+          "parameters": {
+            "rule": {
+              "interval": [
+                {
+                  "field": "minutes",
+                  "minutesInterval": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "cfa00620-dfcb-46ea-9b32-65d424f967dc",
+          "name": "Invented signup",
+          "type": "n8n-nodes-base.set",
+          "typeVersion": 3.4,
+          "position": [
+            220,
+            0
+          ],
+          "parameters": {
+            "assignments": {
+              "assignments": [
+                {
+                  "id": "a6fbdcca-1109-4230-b059-5b65c0afa35e",
+                  "name": "partner",
+                  "value": "PARC-DEMO-01",
+                  "type": "string"
+                },
+                {
+                  "id": "c9f1161e-6160-4d87-b424-e2cb1f008112",
+                  "name": "coupon",
+                  "value": "CUPOM-DEMO",
+                  "type": "string"
+                },
+                {
+                  "id": "18937fe1-6108-4905-a00e-99f8f25badbe",
+                  "name": "note",
+                  "value": "invented data",
+                  "type": "string"
+                }
+              ]
+            },
+            "options": {}
+          }
+        }
+      ],
+      "connections": {
+        "Schedule": {
+          "main": [
+            [
+              {
+                "node": "Invented signup",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      },
+      "settings": {
+        "executionOrder": "v1"
+      }
+    },
+    {
+      "id": "1vkJpdOHHboiGaiR",
+      "name": "Coupon attribution sync",
+      "active": true,
+      "createdAt": "2026-12-17T10:56:41.109Z",
+      "updatedAt": "2026-12-17T10:56:41.109Z",
+      "nodes": [
+        {
+          "id": "3533d0a1-83f8-4545-914d-753e1e3ea721",
+          "name": "Schedule",
+          "type": "n8n-nodes-base.scheduleTrigger",
+          "typeVersion": 1.2,
+          "position": [
+            0,
+            0
+          ],
+          "parameters": {
+            "rule": {
+              "interval": [
+                {
+                  "field": "minutes",
+                  "minutesInterval": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "37a2f3d6-c1e4-4ae4-8782-5fe44e346c42",
+          "name": "Fetch partner levels",
+          "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 4.2,
+          "position": [
+            220,
+            0
+          ],
+          "parameters": {
+            "url": "http://127.0.0.1:5999/partner-levels",
+            "options": {
+              "timeout": 5000
+            }
+          }
+        }
+      ],
+      "connections": {
+        "Schedule": {
+          "main": [
+            [
+              {
+                "node": "Fetch partner levels",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      },
+      "settings": {
+        "executionOrder": "v1"
+      }
+    },
+    {
+      "id": "jZzE6R6ryA1ryGWl",
+      "name": "Commission statement build",
+      "active": true,
+      "createdAt": "2026-12-17T10:56:41.380Z",
+      "updatedAt": "2026-12-17T10:56:41.380Z",
+      "nodes": [
+        {
+          "id": "d31525fb-ef9c-4f96-9673-b990cf68935f",
+          "name": "Schedule",
+          "type": "n8n-nodes-base.scheduleTrigger",
+          "typeVersion": 1.2,
+          "position": [
+            0,
+            0
+          ],
+          "parameters": {
+            "rule": {
+              "interval": [
+                {
+                  "field": "minutes",
+                  "minutesInterval": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "cd0d7f02-2c7e-49b3-9720-a765bd1edf81",
+          "name": "Build statement",
+          "webhookId": "f594fd26-84c7-4087-86c2-bd89ab136e5d",
+          "type": "n8n-nodes-base.wait",
+          "typeVersion": 1.1,
+          "position": [
+            220,
+            0
+          ],
+          "parameters": {
+            "resume": "timeInterval",
+            "amount": "={{ $now.minute % 5 === 0 ? 30 : 2 }}",
+            "unit": "seconds"
+          }
+        }
+      ],
+      "connections": {
+        "Schedule": {
+          "main": [
+            [
+              {
+                "node": "Build statement",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      },
+      "settings": {
+        "executionOrder": "v1"
+      }
+    },
+    {
+      "id": "k5tr80ICwlwcLX0x",
+      "name": "Partner level digest",
+      "active": true,
+      "createdAt": "2026-12-17T10:56:41.448Z",
+      "updatedAt": "2026-12-17T10:56:41.448Z",
+      "nodes": [
+        {
+          "id": "581add38-c44b-4316-876e-c54210201279",
+          "name": "Schedule",
+          "type": "n8n-nodes-base.scheduleTrigger",
+          "typeVersion": 1.2,
+          "position": [
+            0,
+            0
+          ],
+          "parameters": {
+            "rule": {
+              "interval": [
+                {
+                  "field": "hours",
+                  "hoursInterval": 1,
+                  "triggerAtMinute": 0
+                }
+              ]
+            }
+          }
+        },
+        {
+          "id": "ac8cc7e0-9aa5-400a-8526-e7fe456ad9b7",
+          "name": "Invented digest",
+          "type": "n8n-nodes-base.set",
+          "typeVersion": 3.4,
+          "position": [
+            220,
+            0
+          ],
+          "parameters": {
+            "assignments": {
+              "assignments": [
+                {
+                  "id": "78d2f9a8-f37a-4b78-9ea7-9284298729b5",
+                  "name": "report",
+                  "value": "levels of invented partners",
+                  "type": "string"
+                }
+              ]
+            },
+            "options": {}
+          }
+        }
+      ],
+      "connections": {
+        "Schedule": {
+          "main": [
+            [
+              {
+                "node": "Invented digest",
+                "type": "main",
+                "index": 0
+              }
+            ]
+          ]
+        }
+      },
+      "settings": {
+        "executionOrder": "v1"
+      }
+    }
+  ]
+}

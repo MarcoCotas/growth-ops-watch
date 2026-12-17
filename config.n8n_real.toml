@@ -1,0 +1,94 @@
+# The real local n8n instance the export in data/n8n_real/ came from (2026-12-17).
+# Workflow ids as n8n assigned them. Thresholds as in config.toml.
+# growth-ops-watch configuration.
+# Every threshold the checks use lives here, so it can be tuned without touching code.
+# Unknown settings and values of the wrong type stop the run with exit code 2.
+
+[report]
+utc_offset = "+00:00"    # where the checked day starts and ends; "-03:00" for a day in Brasilia time
+
+[payouts]
+period_end_days_before = 1    # the batch paid on day D covers the period that ended on D minus this
+checks_after = "12:00"        # the batch is paid around 09:00; before this time the payout checks do not run
+late_payment_grace_hours = 6  # statement rows paid this long after the day ends still count for it
+
+[checks.consecutive_failures]
+enabled = true
+threshold = 3            # this many failed runs in a row raises an alert
+
+[checks.missing_runs]
+enabled = true
+gap_factor = 1.5         # alert when a gap is longer than interval x gap_factor
+
+[checks.slow_run]
+enabled = true
+factor = 3.0             # alert when a run takes longer than factor x median
+min_runs = 5             # need at least this many finished runs to trust the median
+min_seconds = 10.0       # a run shorter than this is never slow (sub-second jitter on fast flows)
+
+[checks.duplicate_payout]
+enabled = true
+
+[checks.payout_unmatched]
+enabled = true
+min_amount = "50.00"       # ignore unmatched amounts or differences at or below this
+critical_amount = "1000.00" # above this the alert is critical
+
+[checks.daily_total_mismatch]
+enabled = true
+max_unexplained = "50.00"  # critical when more than this is missing that no payout alert explains
+
+[checks.partner_commissions]
+enabled = true
+tolerance_brl = "0.05"     # a partner's commission off by this much or less is rounding, not an alert
+
+# The JoomPulse partner programme, as published on its public page. Transcribed word for
+# word, with the readings chosen where the page is ambiguous, in docs/joompulse-partner-rules.md.
+# If the page changes, update the levels here and the date below together.
+[partner_commissions]
+rules_source = "https://br.joompulse.com/jp-programa-parceiros/"
+rules_read_on = "2026-12-17"
+checks_from_day = 10       # the page gives no payment date; assumed: month M is paid by day 10 of month M+1
+# from_brl: the lower bound of "receita gerada" shown for the level. A level is reached when the
+# revenue reaches it. Levels 1 and 2 both pay 20%; level 2 adds only a prize. Levels 8 and 9 both pay 50%.
+levels = [
+  { level = 1, from_brl = "0",       rate = "0.20" },
+  { level = 2, from_brl = "6000",    rate = "0.20" },
+  { level = 3, from_brl = "6000",    rate = "0.25" },
+  { level = 4, from_brl = "15000",   rate = "0.30" },
+  { level = 5, from_brl = "40000",   rate = "0.35" },
+  { level = 6, from_brl = "100000",  rate = "0.40" },
+  { level = 7, from_brl = "250000",  rate = "0.45" },
+  { level = 8, from_brl = "500000",  rate = "0.50" },
+  { level = 9, from_brl = "1000000", rate = "0.50" },
+]
+
+# The flows the team expects to exist. A flow listed here that never shows up
+# in the data is still checked: that is how a fully silent flow gets caught.
+# n8n ids are the workflowId; Make ids are the numeric scenarioId (it survives a rename).
+# interval_minutes = 0 means event-driven (no schedule, never "silent" within the day);
+# min_runs_per_day then sets how many runs a full day should have at least.
+
+[[flows]]
+source = "n8n"
+id = "SmJCiTCAi4Yk8btv"
+name = "Partner signups to CRM"
+interval_minutes = 1
+
+[[flows]]
+source = "n8n"
+id = "1vkJpdOHHboiGaiR"
+name = "Coupon attribution sync"
+interval_minutes = 1
+
+[[flows]]
+source = "n8n"
+id = "jZzE6R6ryA1ryGWl"
+name = "Commission statement build"
+interval_minutes = 1
+
+[[flows]]
+source = "n8n"
+id = "k5tr80ICwlwcLX0x"
+name = "Partner level digest"
+interval_minutes = 60

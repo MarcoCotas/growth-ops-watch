@@ -1,0 +1,14 @@
+growth-ops-watch 2026-12-17: 2 critical, 5 warning.
+  [CRITICAL] consecutive_failures   Coupon attribution sync (n8n): 24 failed runs in a row since 10:57 UTC, still failing at the last run (11:20 UTC).
+  [CRITICAL] missing_runs           Partner signups to CRM (n8n): No run since 11:09 UTC: silent for 12 min at the end of the window; it should run every minute.
+  [WARNING ] slow_run               Commission statement build (n8n): Run at 11:00 UTC took 30 s, 15x the usual 2 s (median of 24 runs).
+  [WARNING ] slow_run               Commission statement build (n8n): Run at 11:05 UTC took 30 s, 15x the usual 2 s (median of 24 runs).
+  [WARNING ] slow_run               Commission statement build (n8n): Run at 11:10 UTC took 30 s, 15x the usual 2 s (median of 24 runs).
+  [WARNING ] slow_run               Commission statement build (n8n): Run at 11:15 UTC took 30 s, 15x the usual 2 s (median of 24 runs).
+  [WARNING ] slow_run               Commission statement build (n8n): Run at 11:20 UTC took 30 s, 15x the usual 2 s (median of 24 runs).
+  Not run: duplicate_payout, --n8n-only: only n8n executions were read
+  Not run: payout_unmatched, --n8n-only: only n8n executions were read
+  Not run: daily_total_mismatch, --n8n-only: only n8n executions were read
+  Not run: partner_commissions, --n8n-only: only n8n executions were read
+Report: examples\n8n_real\2026-12-17.md and examples\n8n_real\2026-12-17.html
+exit code: 1
