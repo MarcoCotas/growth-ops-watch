@@ -112,5 +112,30 @@ def run_checks(inputs: Inputs, cfg: Config, day: date, window: checks.Window) ->
                 min_amount=min_amount,
             )
 
+    pc = cfg.partner_commissions
+    period_start = (day.replace(day=1) - timedelta(days=1)).replace(day=1)
+    period = period_start.strftime("%Y-%m")
+    if not cfg.enabled("partner_commissions"):
+        result.skipped.append(("partner_commissions", "disabled in config.toml"))
+    elif day.day < pc["checks_from_day"]:
+        result.skipped.append((
+            "partner_commissions",
+            f"commissions for {period} are checked from day {pc['checks_from_day']} of the next month "
+            "(config [partner_commissions] checks_from_day)",
+        ))
+    elif window.end < batch_due:
+        result.skipped.append((
+            "partner_commissions",
+            f"checked once a day with the payouts, from {cfg.payouts['checks_after'].strftime('%H:%M')} "
+            "(config [payouts] checks_after)",
+        ))
+    else:
+        result.ran.append("partner_commissions")
+        alerts += checks.partner_commissions(
+            inputs.subscriptions, inputs.commission_lines, pc["levels"], period,
+            tolerance=cfg.setting("partner_commissions", "tolerance_brl"),
+            rules_note=f"(Rules as read from {pc['rules_source']} on {pc['rules_read_on'].isoformat()}.)",
+        )
+
     alerts.sort(key=lambda a: (SEVERITY_RANK.get(a.severity, 9), checks.CHECK_ORDER.index(a.check), a.subject))
     return result

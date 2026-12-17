@@ -70,3 +70,44 @@ class Alert:
     summary: str
     action: str
     evidence: list[str] = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Level:
+    """One level of the partner programme: reached at `from_brl` of revenue, pays `rate`."""
+
+    level: int
+    from_brl: Decimal
+    rate: Decimal  # 0.20 for 20%
+
+
+@dataclass(frozen=True)
+class Subscription:
+    """A subscription brought in by a partner, from the billing export."""
+
+    subscription_id: str
+    partner_id: str
+    coupon: str
+    customer_id: str
+    plan: str
+    monthly_brl: Decimal
+    status: str  # "active" or "cancelled"
+    started_on: date
+    cancelled_on: date | None
+    evidence: str
+
+
+@dataclass(frozen=True)
+class CommissionLine:
+    """One line of a monthly commission payout: one subscription, one month."""
+
+    payout_id: str
+    partner_id: str
+    period: str  # "YYYY-MM"
+    subscription_id: str
+    base_brl: Decimal
+    level: int
+    rate: Decimal
+    amount_brl: Decimal
+    paid_at: datetime
+    evidence: str

@@ -1,4 +1,4 @@
-"""Read the four input files and the config into plain objects.
+"""Read the six input files and the config into plain objects.
 
 Every row keeps a short evidence string (file, line or execution id, and the raw
 values) so an alert can show exactly what it is based on.
@@ -17,12 +17,14 @@ from datetime import date, datetime, time, timedelta, timezone
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
-from .models import Flow, InputError, Payment, Payout, Run
+from .models import CommissionLine, Flow, InputError, Level, Payment, Payout, Run, Subscription
 
 N8N_FILE = "n8n_executions.json"
 MAKE_FILE = "make_scenario_logs.json"
 CALCULATED_FILE = "payouts_calculated.csv"
 STATEMENT_FILE = "processor_statement.csv"
+SUBSCRIPTIONS_FILE = "subscriptions.json"
+COMMISSIONS_FILE = "partner_commissions_paid.csv"
 
 # Every n8n execution status (ExecutionStatusList in the n8n source).
 # "error", "crashed" and "unknown" are failures; "new", "waiting", "running"
@@ -36,6 +38,7 @@ MAKE_STATUS_CODES = {1: "success", 2: "warning", 3: "error"}
 MAKE_FAILED = {"error"}
 
 STATEMENT_STATUSES = {"paid", "failed", "reversed", "pending"}
+SUBSCRIPTION_STATUSES = {"active", "cancelled"}
 
 
 # --- config ---------------------------------------------------------------
@@ -88,6 +91,49 @@ def _utc_offset(value):
     return timezone(offset)
 
 
+def _text(value):
+    if not isinstance(value, str) or not value.strip():
+        raise ValueError("expected some text")
+    return value
+
+
+def _iso_date(value):
+    try:
+        return date.fromisoformat(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("expected a date such as \"2026-12-17\"") from exc
+
+
+def _day_of_month(value):
+    if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= 28:
+        raise ValueError("expected a day of the month from 1 to 28")
+    return value
+
+
+def _levels(value):
+    """The level table of the partner programme, as transcribed in docs/joompulse-partner-rules.md."""
+    if not isinstance(value, list) or not value:
+        raise ValueError("expected a list of levels such as { level = 1, from_brl = \"0\", rate = \"0.20\" }")
+    levels = []
+    for n, row in enumerate(value, start=1):
+        if not isinstance(row, dict) or set(row) != {"level", "from_brl", "rate"}:
+            raise ValueError(f"level #{n} must have exactly level, from_brl and rate")
+        number = _pos_int(row["level"])
+        from_brl = _money_setting(row["from_brl"])
+        rate = _money_setting(row["rate"])
+        if not 0 < rate <= 1:
+            raise ValueError(f"level {number}: rate {row['rate']!r} must be above 0 and at most 1 (0.20 is 20%)")
+        levels.append(Level(level=number, from_brl=from_brl, rate=rate))
+    if levels[0].from_brl != 0:
+        raise ValueError("the first level must start at from_brl = \"0\"")
+    for a, b in zip(levels, levels[1:]):
+        if b.level != a.level + 1 or b.from_brl < a.from_brl or b.rate < a.rate:
+            raise ValueError(
+                f"levels must be numbered 1, 2, 3 ... with from_brl and rate never going down (level {b.level})"
+            )
+    return tuple(levels)
+
+
 # check name -> {setting: (parser, default)}. "enabled" is added to every check.
 CHECK_SETTINGS = {
     "consecutive_failures": {"threshold": (_pos_int, 3)},
@@ -96,6 +142,7 @@ CHECK_SETTINGS = {
     "duplicate_payout": {},
     "payout_unmatched": {"min_amount": (_money_setting, "50.00"), "critical_amount": (_money_setting, "1000.00")},
     "daily_total_mismatch": {"max_unexplained": (_money_setting, "50.00")},
+    "partner_commissions": {"tolerance_brl": (_money_setting, "0.05")},
 }
 SECTION_SETTINGS = {
     "report": {"utc_offset": (_utc_offset, "+00:00")},
@@ -103,6 +150,12 @@ SECTION_SETTINGS = {
         "period_end_days_before": (_non_neg_int, 1),
         "checks_after": (_clock, "12:00"),
         "late_payment_grace_hours": (_non_neg_int, 6),
+    },
+    "partner_commissions": {
+        "rules_source": (_text, None),
+        "rules_read_on": (_iso_date, None),
+        "checks_from_day": (_day_of_month, 10),
+        "levels": (_levels, None),
     },
 }
 
@@ -113,6 +166,7 @@ class Config:
     checks: dict = field(default_factory=dict)  # check -> {setting: parsed value}
     report: dict = field(default_factory=dict)
     payouts: dict = field(default_factory=dict)
+    partner_commissions: dict = field(default_factory=dict)
 
     def setting(self, check: str, key: str):
         return self.checks[check][key]
@@ -428,11 +482,101 @@ def load_statement(path: Path) -> list[Payment]:
     return payments
 
 
+def load_subscriptions(path: Path) -> list[Subscription]:
+    """Read the billing export of subscriptions brought in by partners.
+
+    {"exported_at": "...", "subscriptions": [{"subscription_id", "partner_id", "coupon", "customer_id",
+    "plan", "monthly_amount_brl", "status", "started_on", "cancelled_on"}, ...]}
+    """
+    payload = _read_json(path)
+    items = payload.get("subscriptions") if isinstance(payload, dict) else None
+    if not isinstance(items, list):
+        raise InputError(f"{path.name}: expected an object with a 'subscriptions' list")
+    keys = ["subscription_id", "partner_id", "coupon", "customer_id", "plan", "monthly_amount_brl",
+            "status", "started_on", "cancelled_on"]
+    subs, seen = [], set()
+    for n, item in enumerate(items):
+        if not isinstance(item, dict):
+            raise InputError(f"{path.name}: item {n} is not an object")
+        where = f"{path.name} subscription {item.get('subscription_id', '#' + str(n))}"
+        missing = [k for k in keys if k not in item]
+        if missing:
+            raise InputError(f"{where}: missing {missing}")
+        for k in keys[:6]:
+            if not isinstance(item[k], str) or not item[k]:
+                raise InputError(f"{where}: {k} must be non-empty text")
+        if item["subscription_id"] in seen:
+            raise InputError(f"{where}: subscription_id appears twice")
+        seen.add(item["subscription_id"])
+        status = item["status"]
+        if status not in SUBSCRIPTION_STATUSES:
+            raise InputError(f"{where}: unknown status {status!r} (expected active or cancelled)")
+        started = parse_date(item["started_on"], where)
+        cancelled = parse_date(item["cancelled_on"], where) if item["cancelled_on"] is not None else None
+        if (status == "cancelled") != (cancelled is not None):
+            raise InputError(f"{where}: status {status!r} does not agree with cancelled_on {item['cancelled_on']!r}")
+        if cancelled is not None and cancelled < started:
+            raise InputError(f"{where}: cancelled_on is before started_on")
+        subs.append(
+            Subscription(
+                subscription_id=item["subscription_id"],
+                partner_id=item["partner_id"],
+                coupon=item["coupon"],
+                customer_id=item["customer_id"],
+                plan=item["plan"],
+                monthly_brl=parse_money(item["monthly_amount_brl"], where),
+                status=status,
+                started_on=started,
+                cancelled_on=cancelled,
+                evidence=(
+                    f"{where}: partner={item['partner_id']} coupon={item['coupon']} customer={item['customer_id']} "
+                    f"plan={item['plan']} R$ {item['monthly_amount_brl']}/month status={status} "
+                    f"started_on={item['started_on']} cancelled_on={item['cancelled_on']}"
+                ),
+            )
+        )
+    return subs
+
+
+def load_commission_lines(path: Path) -> list[CommissionLine]:
+    rows = _read_csv(
+        path,
+        ["payout_id", "partner_id", "period", "subscription_id", "base_brl", "level", "rate", "amount_brl", "paid_at"],
+    )
+    lines = []
+    for line_no, row, raw in rows:
+        where = f"{path.name} line {line_no}"
+        period = row["period"]
+        try:
+            date.fromisoformat(f"{period}-01")
+        except ValueError as exc:
+            raise InputError(f"{where}: bad period {period!r} (expected YYYY-MM)") from exc
+        if not row["level"].isdigit() or int(row["level"]) < 1:
+            raise InputError(f"{where}: bad level {row['level']!r}")
+        lines.append(
+            CommissionLine(
+                payout_id=row["payout_id"],
+                partner_id=row["partner_id"],
+                period=period,
+                subscription_id=row["subscription_id"],
+                base_brl=parse_money(row["base_brl"], where),
+                level=int(row["level"]),
+                rate=parse_money(row["rate"], where),
+                amount_brl=parse_money(row["amount_brl"], where),
+                paid_at=parse_time(row["paid_at"], where),
+                evidence=f"{where}: {raw}",
+            )
+        )
+    return lines
+
+
 @dataclass
 class Inputs:
     runs: list[Run]
     payouts: list[Payout]
     payments: list[Payment]
+    subscriptions: list[Subscription] = field(default_factory=list)
+    commission_lines: list[CommissionLine] = field(default_factory=list)
 
 
 def load_inputs(data_dir: Path) -> Inputs:
@@ -444,4 +588,6 @@ def load_inputs(data_dir: Path) -> Inputs:
         runs=runs,
         payouts=load_calculated(data_dir / CALCULATED_FILE),
         payments=load_statement(data_dir / STATEMENT_FILE),
+        subscriptions=load_subscriptions(data_dir / SUBSCRIPTIONS_FILE),
+        commission_lines=load_commission_lines(data_dir / COMMISSIONS_FILE),
     )

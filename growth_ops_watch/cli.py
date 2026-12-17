@@ -36,7 +36,10 @@ def _run(args) -> int:
         return EXIT_BROKEN
 
     result = run_checks(inputs, cfg, day, window)
-    sources = [loaders.N8N_FILE, loaders.MAKE_FILE, loaders.CALCULATED_FILE, loaders.STATEMENT_FILE]
+    sources = [
+        loaders.N8N_FILE, loaders.MAKE_FILE, loaders.CALCULATED_FILE, loaders.STATEMENT_FILE,
+        loaders.SUBSCRIPTIONS_FILE, loaders.COMMISSIONS_FILE,
+    ]
     md_path, html_path = write_reports(
         Path(args.out), day, window, result.alerts, sources, result.ran, result.skipped
     )
@@ -55,7 +58,7 @@ def main(argv: list[str] | None = None) -> int:
         prog="growth-ops-watch",
         description="Check automation runs and partner payouts for one day and write a report.",
     )
-    parser.add_argument("--data", default="data", help="folder with the four input files (default: data)")
+    parser.add_argument("--data", default="data", help="folder with the six input files (default: data)")
     parser.add_argument("--config", default="config.toml", help="config file (default: config.toml)")
     parser.add_argument("--out", default="alerts", help="where to write the reports (default: alerts)")
     parser.add_argument("--date", help="day to check, YYYY-MM-DD (default: the day with the most runs)")
