@@ -305,6 +305,8 @@ def duplicate_payout(payments: list[Payment]) -> list[Alert]:
                         "idempotency key is the usual cause)."
                     ),
                     evidence=[r.evidence for r in rows],
+                    amount=extra,
+                    currency=rows[0].currency,
                 )
             )
     return alerts
@@ -341,6 +343,8 @@ def payout_unmatched(
                             "about it; pay it or tell them why before they do."
                         ),
                         evidence=[p.evidence, "processor_statement.csv: no paid row for this payout_id"],
+                        amount=p.amount,
+                        currency=p.currency,
                     )
                 )
             continue
@@ -382,6 +386,8 @@ def payout_unmatched(
                         "pay or recover the difference; if the file was edited by hand, find who and why."
                     ),
                     evidence=[p.evidence, first.evidence],
+                    amount=shown,
+                    currency=p.currency,
                 )
             )
 
@@ -404,6 +410,8 @@ def payout_unmatched(
                             "correction that needs recording or money that should not have left."
                         ),
                         evidence=[r.evidence, "payouts_calculated.csv: no row with this payout_id"],
+                        amount=r.amount,
+                        currency=r.currency,
                     )
                 )
     return alerts
@@ -488,6 +496,8 @@ def daily_total_mismatch(
                     f"left over, from {len(small)} payouts each differing by {min_amount} or less: "
                     f"{_fmt_money(leftover)} (critical above {_fmt_money(max_unexplained)})",
                 ],
+                amount=abs(leftover),
+                currency=currency,
             )
         )
     return alerts
@@ -661,6 +671,8 @@ def partner_commissions(
                             "check why the cancellation did not reach the commission run."
                         ),
                         evidence=[*(ln.evidence for ln, _ in no_charge), *(s.evidence for _, s in no_charge if s)],
+                        amount=total,
+                        currency="BRL",
                     )
                 )
 
@@ -699,6 +711,8 @@ def partner_commissions(
                         f"level {low.level} starts at {_brl(low.from_brl)} (config [partner_commissions] levels)",
                         *(ln.evidence for ln in missed),
                     ],
+                    amount=owed - paid,
+                    currency="BRL",
                 )
             )
         if too_high or bad_rate:
@@ -727,6 +741,8 @@ def partner_commissions(
                         "another partner). Correct the level, then settle the difference on the next payout."
                     ),
                     evidence=[where_level, *(ln.evidence for ln in wrong)],
+                    amount=abs(diff),
+                    currency="BRL",
                 )
             )
 
@@ -754,6 +770,8 @@ def partner_commissions(
                         ),
                         evidence=[where_level, *(s.evidence for s in unpaid),
                                   f"{len(plines)} commission line(s) for this partner in {period}"],
+                        amount=owed,
+                        currency="BRL",
                     )
                 )
     if rules_note:

@@ -70,6 +70,10 @@ class Alert:
     summary: str
     action: str
     evidence: list[str] = field(default_factory=list)
+    # Money this alert puts at risk, when it has a single amount: paid twice, not paid,
+    # overpaid or underpaid. None for alerts about runs, or with no amount (a disputed coupon).
+    amount: Decimal | None = None
+    currency: str | None = None
 
 
 @dataclass(frozen=True)
