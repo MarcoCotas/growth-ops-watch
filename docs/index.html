@@ -110,40 +110,40 @@ footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line);
 </style></head><body><main>
 <p class="notice"><strong>Built as a work sample for the JoomPulse growth team.</strong> All data is invented: partners, coupons, subscriptions, payouts and amounts. Only the partner level table comes from the programme's public page, read on 2026-12-17.</p>
 <p class="eyebrow">growth-ops-watch &middot; morning report &middot; 2026-12-16 (sample day)</p>
-<h1>The 3 costliest commission errors in the November 2026 partner payouts: R$ 442.50</h1>
+<h1>The 3 costliest commission errors in the November 2026 partner payouts: R$ 442,50</h1>
 <p class="lede">The watcher checked last month's partner commissions against the programme's level table, plus a day of n8n and Make runs and partner payouts. These are the most expensive commission errors it found, each with the rows that prove it and what to do. Every number below is the watcher's own output on the sample data.</p>
 <div class="stats">
 <div class="stat crit"><b>13</b><span>critical alerts</span></div>
 <div class="stat warn"><b>5</b><span>warnings</span></div>
 <div class="stat"><b>8</b><span>commission alerts</span></div>
-<div class="stat"><b>R$ 629.50</b><span>commission paid wrong or not paid</span></div>
+<div class="stat"><b>R$ 629,50</b><span>commission paid wrong or not paid</span></div>
 </div>
 <section class="card" id="top1">
 <div class="rank">1 of 3 &middot; critical &middot; <code>partner_commissions</code></div>
 <div class="card-head">
 <h3>Partner PARC-05: should have moved up a level</h3>
-<span class="amount">R$ 207.50</span>
+<span class="amount">R$ 207,50</span>
 </div>
-<p>November 2026 was paid at 30% (recorded as level 4), but the partner had already reached level 5 (35%). Revenue from this partner&#x27;s subscribers before November 2026: R$ 40,750.00, which is level 5 (35%). Underpaid by R$ 207.50 on 9 line(s); also check that the level 5 prize was given.</p>
+<p>November 2026 was paid at 30% (recorded as level 4), but the partner had already reached level 5 (35%). Revenue from this partner&#x27;s subscribers before November 2026: R$ 40.750,00, which is level 5 (35%). Underpaid by R$ 207,50 on 9 lines; also check that the level 5 prize was given.</p>
 <p class="label">Evidence</p>
-<pre>Revenue from this partner&#x27;s subscribers before November 2026: R$ 40,750.00, which is level 5 (35%).
-level 5 starts at R$ 40,000.00 (config [partner_commissions] levels)
+<pre>Revenue from this partner&#x27;s subscribers before November 2026: R$ 40.750,00, which is level 5 (35%).
+level 5 starts at R$ 40.000,00 (config [partner_commissions] levels)
 partner_commissions_paid.csv line 46: CM-202611-PARC-05,PARC-05,2026-11,SUB-0501,500.00,4,0.30,150.00,2026-12-05T12:00:00Z<span class="extra">
 partner_commissions_paid.csv line 47: CM-202611-PARC-05,PARC-05,2026-11,SUB-0502,500.00,4,0.30,150.00,2026-12-05T12:00:00Z</span></pre>
-<p class="more"><span class="screen-only">7 more line(s) in the <a href="../examples/2026-12-16.html">full report</a>.</span><span class="print-only">8 more line(s) in the full report, examples/2026-12-16.html.</span></p>
+<p class="more"><span class="screen-only">7 more lines in the <a href="../examples/2026-12-16.html">full report</a>.</span><span class="print-only">8 more lines in the full report, examples/2026-12-16.html.</span></p>
 <p class="label">Action</p>
-<p class="action">Pay the R$ 207.50 difference with the next payout and update the partner&#x27;s level in the dashboard. The partner dashboard shows how far they are from the next level, so they may already have seen it.</p>
+<p class="action">Pay the R$ 207,50 difference with the next payout and update the partner&#x27;s level in the dashboard. The partner dashboard shows how far they are from the next level, so they may already have seen it.</p>
 </section>
 <section class="card" id="top2">
 <div class="rank">2 of 3 &middot; critical &middot; <code>partner_commissions</code></div>
 <div class="card-head">
 <h3>Partner PARC-08: commission on a subscription that paid nothing</h3>
-<span class="amount">R$ 125.00</span>
+<span class="amount">R$ 125,00</span>
 </div>
-<p>Paid R$ 125.00 of commission for November 2026 on 1 subscription(s) that were not charged that month: SUB-0803 was cancelled on 2026-10-18. The programme pays only while the customer is a subscriber.</p>
+<p>Paid R$ 125,00 of commission for November 2026 on 1 subscription that was not charged that month: SUB-0803 was cancelled on 2026-10-18. The programme pays only while the customer is a subscriber.</p>
 <p class="label">Evidence</p>
 <pre>partner_commissions_paid.csv line 66: CM-202611-PARC-08,PARC-08,2026-11,SUB-0803,500.00,3,0.25,125.00,2026-12-05T12:00:00Z
-subscriptions.json subscription SUB-0803: partner=PARC-08 coupon=CUPOM-08 customer=CLI-25190 plan=Ultra R$ 500.00/month status=cancelled started_on=2026-03-05 cancelled_on=2026-10-18</pre>
+subscriptions.json subscription SUB-0803: partner=PARC-08 coupon=CUPOM-08 customer=CLI-25190 plan=Ultra monthly_amount_brl=500.00 status=cancelled started_on=2026-03-05 cancelled_on=2026-10-18</pre>
 <p class="label">Action</p>
 <p class="action">Take it off the next payout (tell the partner first, with the cancellation date) and check why the cancellation did not reach the commission run.</p>
 </section>
@@ -151,15 +151,15 @@ subscriptions.json subscription SUB-0803: partner=PARC-08 coupon=CUPOM-08 custom
 <div class="rank">3 of 3 &middot; critical &middot; <code>partner_commissions</code></div>
 <div class="card-head">
 <h3>Partner PARC-07: wrong level applied</h3>
-<span class="amount">R$ 110.00</span>
+<span class="amount">R$ 110,00</span>
 </div>
-<p>November 2026 was paid as level 5 at 35% on 3 line(s). Revenue from this partner&#x27;s subscribers before November 2026: R$ 8,900.00, which is level 3 (25%). Overpaid by R$ 110.00.</p>
+<p>November 2026 was paid as level 5 at 35% on 3 lines. Revenue from this partner&#x27;s subscribers before November 2026: R$ 8.900,00, which is level 3 (25%). Overpaid by R$ 110,00.</p>
 <p class="label">Evidence</p>
-<pre>Revenue from this partner&#x27;s subscribers before November 2026: R$ 8,900.00, which is level 3 (25%).
+<pre>Revenue from this partner&#x27;s subscribers before November 2026: R$ 8.900,00, which is level 3 (25%).
 partner_commissions_paid.csv line 61: CM-202611-PARC-07,PARC-07,2026-11,SUB-0701,300.00,5,0.35,105.00,2026-12-05T12:00:00Z
 partner_commissions_paid.csv line 62: CM-202611-PARC-07,PARC-07,2026-11,SUB-0702,300.00,5,0.35,105.00,2026-12-05T12:00:00Z<span class="extra">
 partner_commissions_paid.csv line 63: CM-202611-PARC-07,PARC-07,2026-11,SUB-0703,500.00,5,0.35,175.00,2026-12-05T12:00:00Z</span></pre>
-<p class="more"><span class="print-only">1 more line(s) in the full report, examples/2026-12-16.html.</span></p>
+<p class="more"><span class="print-only">1 more line in the full report, examples/2026-12-16.html.</span></p>
 <p class="label">Action</p>
 <p class="action">Check how the level was set for this partner (a manual override, or revenue counted from another partner). Correct the level, then settle the difference on the next payout.</p>
 </section>
@@ -172,10 +172,10 @@ partner_commissions_paid.csv line 63: CM-202611-PARC-07,PARC-07,2026-11,SUB-0703
 <tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>payout_unmatched</code></td><td>payout PO-20261216-015 (partner P-1015)</td><td class="num">1,840.00 USD</td></tr>
 <tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>daily_total_mismatch</code></td><td>daily payout total (USD)</td><td class="num">66.90 USD</td></tr>
 <tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>coupon CUPOM-09</td><td class="num">&ndash;</td></tr>
-<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-11, 2026-11: commission not paid</td><td class="num">R$ 90.00</td></tr>
-<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-13, 2026-11: amount does not match base x rate</td><td class="num">R$ 27.00</td></tr>
-<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-14, 2026-11: base does not match the charge</td><td class="num">R$ 40.00</td></tr>
-<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-15, 2026-11: paid twice for the same subscription</td><td class="num">R$ 30.00</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-11, 2026-11: commission not paid</td><td class="num">R$ 90,00</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-13, 2026-11: amount does not match base x rate</td><td class="num">R$ 27,00</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-14, 2026-11: base does not match the charge</td><td class="num">R$ 40,00</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-15, 2026-11: paid twice for the same subscription</td><td class="num">R$ 30,00</td></tr>
 <tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>consecutive_failures</code></td><td>Mercado Livre listings refresh (make)</td><td class="num">&ndash;</td></tr>
 <tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>missing_runs</code></td><td>Seller signups to CRM (n8n)</td><td class="num">&ndash;</td></tr>
 <tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>slow_run</code></td><td>Seller signups to CRM (n8n)</td><td class="num">&ndash;</td></tr>
@@ -185,20 +185,20 @@ partner_commissions_paid.csv line 63: CM-202611-PARC-07,PARC-07,2026-11,SUB-0703
 <p class="more">The flow names (Shopee, Mercado Livre, marketplace stock) and the USD payouts are a generic example of a growth team's automations, not JoomPulse's own systems. USD payouts and BRL commissions are not ranked together; alerts about runs have no amount.</p>
 </div><div>
 <h2>The level table it checks against</h2>
-<p>From <a href="https://br.joompulse.com/jp-programa-parceiros/">https://br.joompulse.com/jp-programa-parceiros/</a>, read on 2026-12-17. Where the page is open to more than one reading, the check takes the one that accuses less, or the most literal one; each choice and why is listed in <a href="joompulse-partner-rules.md">the transcription</a>.</p>
+<p>From <a href="https://br.joompulse.com/jp-programa-parceiros/">https://br.joompulse.com/jp-programa-parceiros/</a>, read on 2026-12-17. Where the page is open to more than one reading, the check takes the one that accuses less, or the most literal one; each choice and why is listed in <a href="https://github.com/MarcoCotas/growth-ops-watch/blob/main/docs/joompulse-partner-rules.md">the transcription</a>.</p>
 <div class="wide screen-only"><table><tr><th>Level</th><th class="num">Revenue generated from</th><th class="num">Commission</th></tr>
-<tr><td>1</td><td class="num">R$ 0.00</td><td class="num">20%</td></tr>
-<tr><td>2</td><td class="num">R$ 6,000.00</td><td class="num">20%</td></tr>
-<tr><td>3</td><td class="num">R$ 6,000.00</td><td class="num">25%</td></tr>
-<tr><td>4</td><td class="num">R$ 15,000.00</td><td class="num">30%</td></tr>
-<tr><td>5</td><td class="num">R$ 40,000.00</td><td class="num">35%</td></tr>
-<tr><td>6</td><td class="num">R$ 100,000.00</td><td class="num">40%</td></tr>
-<tr><td>7</td><td class="num">R$ 250,000.00</td><td class="num">45%</td></tr>
-<tr><td>8</td><td class="num">R$ 500,000.00</td><td class="num">50%</td></tr>
-<tr><td>9</td><td class="num">R$ 1,000,000.00</td><td class="num">50%</td></tr>
+<tr><td>1</td><td class="num">R$ 0,00</td><td class="num">20%</td></tr>
+<tr><td>2</td><td class="num">R$ 6.000,00</td><td class="num">20%</td></tr>
+<tr><td>3</td><td class="num">R$ 6.000,00</td><td class="num">25%</td></tr>
+<tr><td>4</td><td class="num">R$ 15.000,00</td><td class="num">30%</td></tr>
+<tr><td>5</td><td class="num">R$ 40.000,00</td><td class="num">35%</td></tr>
+<tr><td>6</td><td class="num">R$ 100.000,00</td><td class="num">40%</td></tr>
+<tr><td>7</td><td class="num">R$ 250.000,00</td><td class="num">45%</td></tr>
+<tr><td>8</td><td class="num">R$ 500.000,00</td><td class="num">50%</td></tr>
+<tr><td>9</td><td class="num">R$ 1.000.000,00</td><td class="num">50%</td></tr>
 </table></div>
-<table class="print-only levels-across"><tr><th>Level</th><td class="num">1</td><td class="num">2</td><td class="num">3</td><td class="num">4</td><td class="num">5</td><td class="num">6</td><td class="num">7</td><td class="num">8</td><td class="num">9</td></tr><tr><th>From</th><td class="num">R$ 0</td><td class="num">R$ 6,000</td><td class="num">R$ 6,000</td><td class="num">R$ 15,000</td><td class="num">R$ 40,000</td><td class="num">R$ 100,000</td><td class="num">R$ 250,000</td><td class="num">R$ 500,000</td><td class="num">R$ 1,000,000</td></tr><tr><th>Rate</th><td class="num">20%</td><td class="num">20%</td><td class="num">25%</td><td class="num">30%</td><td class="num">35%</td><td class="num">40%</td><td class="num">45%</td><td class="num">50%</td><td class="num">50%</td></tr></table>
-<p class="more">Level 1 has no bound on the page; R$ 0.00 is ours. Levels 1 and 2 pay the same 20%; the higher one adds a prize. Levels 2 and 3 both start at R$ 6,000.00, as on the page. Levels 8 and 9 pay the same 50%; the higher one adds a prize.</p>
+<table class="print-only levels-across"><tr><th>Level</th><td class="num">1</td><td class="num">2</td><td class="num">3</td><td class="num">4</td><td class="num">5</td><td class="num">6</td><td class="num">7</td><td class="num">8</td><td class="num">9</td></tr><tr><th>From</th><td class="num">R$ 0</td><td class="num">R$ 6.000</td><td class="num">R$ 6.000</td><td class="num">R$ 15.000</td><td class="num">R$ 40.000</td><td class="num">R$ 100.000</td><td class="num">R$ 250.000</td><td class="num">R$ 500.000</td><td class="num">R$ 1.000.000</td></tr><tr><th>Rate</th><td class="num">20%</td><td class="num">20%</td><td class="num">25%</td><td class="num">30%</td><td class="num">35%</td><td class="num">40%</td><td class="num">45%</td><td class="num">50%</td><td class="num">50%</td></tr></table>
+<p class="more">Level 1 has no bound on the page; R$ 0,00 is ours. Levels 1 and 2 pay the same 20%; the higher one adds a prize. Levels 2 and 3 both start at R$ 6.000,00, as on the page. Levels 8 and 9 pay the same 50%; the higher one adds a prize.</p>
 <h2>How it works</h2>
 <ol class="steps">
 <li><strong>Reads the exports.</strong> n8n executions (from the API or a file), Make scenario logs, the payouts the app calculated, the processor statement, the subscriptions export and the commission lines paid.</li>
@@ -208,15 +208,15 @@ partner_commissions_paid.csv line 63: CM-202611-PARC-07,PARC-07,2026-11,SUB-0703
 </ol>
 <h2>Read the code</h2>
 <ul class="links">
-<li><a href="../SPEC.md">SPEC.md<small>Problem, every check, acceptance criteria</small></a></li>
-<li><a href="../growth_ops_watch/checks.py">checks.py<small>The checks, commissions included</small></a></li>
-<li><a href="../tests/">tests/<small>Planted failures, level bounds, clean days</small></a></li>
+<li><a href="https://github.com/MarcoCotas/growth-ops-watch/blob/main/SPEC.md">SPEC.md<small>Problem, every check, acceptance criteria</small></a></li>
+<li><a href="https://github.com/MarcoCotas/growth-ops-watch/blob/main/growth_ops_watch/checks.py">checks.py<small>The checks, commissions included</small></a></li>
+<li><a href="https://github.com/MarcoCotas/growth-ops-watch/tree/main/tests">tests/<small>Planted failures, level bounds, clean days</small></a></li>
 <li><a href="../examples/2026-12-16.html">Full report<small>All 18 alerts with every evidence row</small></a></li>
-<li><a href="joompulse-partner-rules.md">Partner rules<small>Transcription and the readings chosen</small></a></li>
-<li><a href="../README.md">README<small>How to run it, and a live n8n run</small></a></li>
+<li><a href="https://github.com/MarcoCotas/growth-ops-watch/blob/main/docs/joompulse-partner-rules.md">Partner rules<small>Transcription and the readings chosen</small></a></li>
+<li><a href="https://github.com/MarcoCotas/growth-ops-watch/blob/main/README.md">README<small>How to run it, and a live n8n run</small></a></li>
 </ul>
 </div></div>
 <footer>
-Generated by <code>scripts/build_demo_page.py</code> from the watcher's run on <code>data/</code> for 2026-12-16 (13 critical, 5 warning, exit code 1). All data is invented except the level table.
+Generated by <code>scripts/build_demo_page.py</code> from the watcher's run on <code>data/</code> for 2026-12-16 (13 critical, 5 warnings, exit code 1). All data is invented except the level table.
 </footer>
 </main></body></html>

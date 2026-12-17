@@ -23,12 +23,29 @@ sys.path.insert(0, str(ROOT))
 
 from growth_ops_watch import loaders  # noqa: E402
 from growth_ops_watch.engine import infer_date, run_checks, window_for  # noqa: E402
-from growth_ops_watch.models import CRITICAL, Alert  # noqa: E402
+from growth_ops_watch.models import CRITICAL, Alert, format_money  # noqa: E402
 from growth_ops_watch.report import headline  # noqa: E402
 
 FEATURED = 3          # commission errors shown in full at the top
 EVIDENCE_LINES = 4    # evidence lines shown per featured alert; the full list is in the report
 PRINT_EVIDENCE = 3    # fewer in the one-page PDF
+
+# The page and the PDF are read away from this folder (a PDF attachment, GitHub Pages), so links to
+# the code point at the public repository. The HTML reports in examples/ sit next to the page and
+# stay relative.
+REPO = "https://github.com/MarcoCotas/growth-ops-watch"
+
+
+def blob(path: str) -> str:
+    return f"{REPO}/blob/main/{path}"
+
+
+def tree(path: str) -> str:
+    return f"{REPO}/tree/main/{path}"
+
+
+def lines(n: int) -> str:
+    return f"{n} more line{'' if n == 1 else 's'}"
 
 
 @dataclass
@@ -63,9 +80,7 @@ def run_watcher(data: Path, config: Path) -> Run:
 def money(amount: Decimal | None, currency: str | None) -> str:
     if amount is None:
         return ""
-    if currency == "BRL":
-        return f"R$ {amount:,.2f}"
-    return f"{amount:,.2f} {currency}"
+    return format_money(amount, currency)
 
 
 def featured(alerts: list[Alert]) -> list[Alert]:
@@ -202,7 +217,9 @@ footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line);
 """
 
 
-def render(run: Run) -> str:
+def render(run: Run, for_pdf: bool = False) -> str:
+    """The page. for_pdf: the PDF travels on its own, so the full report is linked on GitHub too
+    (its Markdown copy, which GitHub shows formatted) instead of next to the page."""
     e = html.escape
     alerts = run.alerts
     top = featured(alerts)
@@ -211,6 +228,8 @@ def render(run: Run) -> str:
     warn = len(alerts) - crit
     commission_alerts = [a for a in alerts if a.check == "partner_commissions"]
     brl_at_stake = sum((a.amount for a in commission_alerts if a.amount), Decimal("0"))
+    day = run.day.isoformat()
+    report = blob(f"examples/{day}.md") if for_pdf else f"../examples/{day}.html"
     period = top[0].subject.split(", ")[1].split(":")[0] if top else ""
     month = date.fromisoformat(period + "-01").strftime("%B %Y") if period else ""
 
@@ -241,7 +260,7 @@ def render(run: Run) -> str:
 
     for i, a in enumerate(top, start=1):
         # The rules note closes every commission alert's evidence; it is not a source row, so it is not
-        # shown in the card (the level table below names the source) nor counted in "more line(s)".
+        # shown in the card (the level table below names the source) nor counted in "more lines".
         ev = [line for line in a.evidence if not line.startswith("(Rules as read from ")]
         shown = ev[:EVIDENCE_LINES]
         # Lines past PRINT_EVIDENCE carry their own line break, so hiding them in print leaves no blank line.
@@ -253,7 +272,6 @@ def render(run: Run) -> str:
         )
         more_screen = len(ev) - len(shown)
         more_print = len(ev) - min(len(ev), PRINT_EVIDENCE)
-        report = f"../examples/{run.day.isoformat()}.html"
         out += [
             f'<section class="card" id="top{i}">',
             f'<div class="rank">{i} of {len(top)} &middot; critical &middot; <code>{e(a.check)}</code></div>',
@@ -268,9 +286,9 @@ def render(run: Run) -> str:
         if more_screen or more_print:
             out.append(
                 '<p class="more">'
-                + (f'<span class="screen-only">{more_screen} more line(s) in the '
+                + (f'<span class="screen-only">{lines(more_screen)} in the '
                    f'<a href="{report}">full report</a>.</span>' if more_screen else "")
-                + (f'<span class="print-only">{more_print} more line(s) in the full report, '
+                + (f'<span class="print-only">{lines(more_print)} in the full report, '
                    f"examples/{run.day.isoformat()}.html.</span>" if more_print else "")
                 + "</p>"
             )
@@ -305,7 +323,7 @@ def render(run: Run) -> str:
         f'<p>From <a href="{e(run.rules_source)}">{e(run.rules_source)}</a>, read on '
         f'{run.rules_read_on.isoformat()}. Where the page is open to more than one reading, the check takes the one '
         'that accuses less, or the most literal one; each choice and why is listed in '
-        '<a href="joompulse-partner-rules.md">the transcription</a>.</p>',
+        f'<a href="{blob("docs/joompulse-partner-rules.md")}">the transcription</a>.</p>',
         '<div class="wide screen-only"><table><tr><th>Level</th><th class="num">Revenue generated from</th><th class="num">Commission</th></tr>',
     ]
     for lv in run.levels:
@@ -319,7 +337,7 @@ def render(run: Run) -> str:
         '<table class="print-only levels-across"><tr><th>Level</th>'
         + "".join(f'<td class="num">{lv.level}</td>' for lv in run.levels)
         + '</tr><tr><th>From</th>'
-        + "".join(f'<td class="num">{e(money(lv.from_brl, "BRL")).replace(".00", "")}</td>' for lv in run.levels)
+        + "".join(f'<td class="num">{e(money(lv.from_brl, "BRL")).replace(",00", "")}</td>' for lv in run.levels)
         + '</tr><tr><th>Rate</th>'
         + "".join(f'<td class="num">{lv.rate * 100:.0f}%</td>' for lv in run.levels)
         + "</tr></table>",
@@ -339,12 +357,12 @@ def render(run: Run) -> str:
         "</ol>",
         "<h2>Read the code</h2>",
         '<ul class="links">',
-        '<li><a href="../SPEC.md">SPEC.md<small>Problem, every check, acceptance criteria</small></a></li>',
-        '<li><a href="../growth_ops_watch/checks.py">checks.py<small>The checks, commissions included</small></a></li>',
-        '<li><a href="../tests/">tests/<small>Planted failures, level bounds, clean days</small></a></li>',
-        f'<li><a href="../examples/{run.day.isoformat()}.html">Full report<small>All {len(alerts)} alerts with every evidence row</small></a></li>',
-        '<li><a href="joompulse-partner-rules.md">Partner rules<small>Transcription and the readings chosen</small></a></li>',
-        '<li><a href="../README.md">README<small>How to run it, and a live n8n run</small></a></li>',
+        f'<li><a href="{blob("SPEC.md")}">SPEC.md<small>Problem, every check, acceptance criteria</small></a></li>',
+        f'<li><a href="{blob("growth_ops_watch/checks.py")}">checks.py<small>The checks, commissions included</small></a></li>',
+        f'<li><a href="{tree("tests")}">tests/<small>Planted failures, level bounds, clean days</small></a></li>',
+        f'<li><a href="{report}">Full report<small>All {len(alerts)} alerts with every evidence row</small></a></li>',
+        f'<li><a href="{blob("docs/joompulse-partner-rules.md")}">Partner rules<small>Transcription and the readings chosen</small></a></li>',
+        f'<li><a href="{blob("README.md")}">README<small>How to run it, and a live n8n run</small></a></li>',
         "</ul>",
         "</div></div>",
         "<footer>",
@@ -357,14 +375,15 @@ def render(run: Run) -> str:
     return "\n".join(out) + "\n"
 
 
-def write_pdf(html_path: Path, pdf_path: Path, png_path: Path) -> int:
+def write_pdf(page_html: str, pdf_path: Path, png_path: Path) -> int:
     from playwright.sync_api import sync_playwright
     import fitz  # PyMuPDF
 
+    # set_content, not a file:// URL: a relative link left on the page would point at this disk.
     with sync_playwright() as p:
         browser = p.chromium.launch()
         page = browser.new_page()
-        page.goto(html_path.resolve().as_uri())
+        page.set_content(page_html, wait_until="load")
         page.emulate_media(media="print")
         page.pdf(path=str(pdf_path), format="A4", print_background=True, prefer_css_page_size=True)
         browser.close()
@@ -391,8 +410,8 @@ def main(argv: list[str] | None = None) -> int:
     if args.pdf:
         pdf = out.with_name("one-pager.pdf")
         png = out.parent / "capturas" / "one-pager.png"
-        pages = write_pdf(out, pdf, png)
-        print(f"Wrote {pdf} ({pages} page(s)) and {png}")
+        pages = write_pdf(render(run, for_pdf=True), pdf, png)
+        print(f"Wrote {pdf} ({pages} page{'' if pages == 1 else 's'}) and {png}")
         if pages != 1:
             print("one-pager.pdf is longer than one page", file=sys.stderr)
             return 1

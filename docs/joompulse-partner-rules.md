@@ -3,7 +3,7 @@
 Source: https://br.joompulse.com/jp-programa-parceiros/ (public page, Portuguese)
 Read on: 2026-12-17, around 10:35 UTC, in a browser (a plain HTTP request to the page returned 403).
 
-The `partner_commissions` check uses only what is written here. The quotes below are copied word for word from the page text. Two edits, both marked: the page separates the two amounts of a range with a long dash, written here as a plain hyphen, and line breaks inside a card are joined with a space. Nothing else on the page is about commissions, levels, coupons or payment dates.
+The `partner_commissions` check uses only what is written here. The quotes below are copied word for word from the page text. Two edits, both marked: the page separates the two amounts of a range with an en dash (–), written here as a plain hyphen, and line breaks inside a card are joined with a space. The page also carries a testimonial from a partner about what they earned; it is one partner's account, not a rule, and the check does not use it. Nothing else on the page is about commissions, levels, coupons or payment dates.
 
 If the page changes, update this file, the `levels` and `rules_read_on` in [config.toml](../config.toml), and rerun the tests.
 
