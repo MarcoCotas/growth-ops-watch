@@ -1,6 +1,6 @@
 # growth-ops-watch: specification
 
-Status: written before any code, then revised after an adversarial review of the first version (section 9 lists what changed and why). The tests in `tests/` are the acceptance criteria in section 8.
+Status: written before any code, then revised after an adversarial review of the first version (section 9 lists what changed and why). Section 10, the partner commission check, was added on 2026-12-17. The tests in `tests/` are the acceptance criteria in sections 8 and 10.
 
 ## 1. Problem
 
@@ -31,6 +31,8 @@ All inputs are files in one folder, so the tool can run against a copy of produc
 | `make_scenario_logs.json` | Make API, `GET /api/v2/scenarios/{scenarioId}/logs` | One response per scenario, keyed by the numeric `scenarioId`: `{"4281157": {"scenarioLogs": [...], "pg": {...}}}`. Each log has `status` (1 success, 2 warning, 3 error; absent while running or parked), `timestamp`, `duration` in ms, `operations`. Rows without a status or a RUNNING/WAITING display status (for example `type: modify`, a scenario edit) are not executions and are skipped. |
 | `payouts_calculated.csv` | Internal app | `payout_id, partner_id, amount, currency, period_end` |
 | `processor_statement.csv` | Payment processor statement | `transaction_id, payout_id, partner_id, amount, currency, paid_at, status` |
+| `subscriptions.json` | Billing export (added 2026-12-17, section 10) | `{"exported_at": ..., "subscriptions": [...]}`, each with `subscription_id, partner_id, coupon, customer_id, plan, monthly_amount_brl, status (active or cancelled), started_on, cancelled_on` |
+| `partner_commissions_paid.csv` | Commission payouts to partners (added 2026-12-17, section 10) | `payout_id, partner_id, period (YYYY-MM), subscription_id, base_brl, level, rate, amount_brl, paid_at`, one line per subscription per month |
 
 Timestamps are ISO 8601 with a timezone. Money is read as exact decimals, never floats; NaN, infinite and negative amounts are rejected.
 
@@ -54,6 +56,7 @@ Every check has a stable name, a severity rule and thresholds in `config.toml`.
 | `duplicate_payout` | The same payout was paid more than once by the processor | any | Critical |
 | `payout_unmatched` | Calculated and not paid, paid and not calculated, paid a different amount, or paid to a different partner | amount (or difference) above 50.00 | Critical above 1,000.00, warning below; a different partner is always critical |
 | `daily_total_mismatch` | The day's totals disagree, per currency, and the per-payout alerts do not explain the gap | more than 50.00 not explained | Critical when more than 50.00 is unexplained; warning when the alerts above explain the gap; silent when only small noise is left |
+| `partner_commissions` (added 2026-12-17) | Last month's partner commissions do not follow the JoomPulse partner programme rules | see section 10 | Critical |
 
 Notes on the rules:
 
@@ -120,3 +123,61 @@ An adversarial review of the first version found these problems. Each is reprodu
 | One run after midnight moved the checked day | Day with the most runs |
 | The right amount paid to the wrong partner was not caught | Critical alert |
 | Different currencies were summed into one total | Totals per currency |
+
+## 10. Partner commissions (added 2026-12-17)
+
+### Why
+
+JoomPulse pays its partners (creators, communities, agencies that bring in sellers) a recurring commission on every active subscription, at a rate that rises with the revenue the partner has brought in: 20% at the start, up to 50%. The partner sees on a dashboard who subscribed with their coupon, how much it earned, when it lands and how far they are from the next level. So the partner can check every number. A wrong level or a missing month is found by the partner first unless something finds it before.
+
+### Rules
+
+The rules come from the public page https://br.joompulse.com/jp-programa-parceiros/, read on 2026-12-17 and transcribed word for word in [docs/joompulse-partner-rules.md](docs/joompulse-partner-rules.md). The level table lives in `config.toml` under `[partner_commissions]`, with the URL and the date it was read; every alert repeats them in its evidence. A test fails if the config and the transcription disagree.
+
+| Level | Reached at revenue (BRL) | Rate |
+|---|---|---|
+| 1 | 0 | 20% |
+| 2 | 6,000 | 20% (adds a prize only) |
+| 3 | 6,000 | 25% |
+| 4 | 15,000 | 30% |
+| 5 | 40,000 | 35% |
+| 6 | 100,000 | 40% |
+| 7 | 250,000 | 45% |
+| 8 | 500,000 | 50% |
+| 9 | 1,000,000 | 50% (adds a prize only) |
+
+Where the page is ambiguous, the check uses the reading under which it accuses least, listed with the reason in section 5 of the rules document. In short:
+
+- Revenue is what the partner's subscribers paid, added up since they joined. Levels never go down.
+- A level is reached at its lower bound. Revenue exactly on a bound (the page's ranges meet there) accepts the level on either side and never alerts; money owed is computed at the lower rate.
+- The rate of the level reached before a month starts applies to that whole month.
+- A subscription earns commission for a month in which it was charged: monthly, on its start day (the last day in shorter months), never on or after the cancellation date.
+- A coupon belongs to one partner.
+- The page gives no payment date. Assumed: month M is paid by day 10 of month M+1 (`checks_from_day`).
+
+### What it catches
+
+On day D (from `checks_from_day` on, once a day after `checks_after`), for the month before D's month, per partner:
+
+| Alert | Rule |
+|---|---|
+| Wrong level applied | A line's level is above every level the revenue allows, or its rate is not the rate of its level |
+| Should have moved up a level | A line's level is below the level the revenue reached before the month; names the prize now due |
+| Commission on a subscription that paid nothing | A line for a subscription with no charge that month (cancelled before it, not in the export, or another partner's) |
+| Coupon on two partners | Subscriptions of two partners carry the same coupon. Those subscriptions are not judged further until it is settled |
+| Commission not paid | A subscription charged that month has no line; owed above `tolerance_brl` (0.05) |
+
+All are critical: each one is money a partner will see on their dashboard. Amounts are BRL, rounded half up to the centavo per line.
+
+### Out of scope
+
+Refunds, chargebacks, failed charges (the export has no invoices, so every monthly charge is taken as paid), prizes other than naming the one due, minimum payouts, and checking that the payout was actually sent (the processor statement covers USD payouts only).
+
+### Acceptance criteria (added 2026-12-17)
+
+11. Each of the five planted commission failures is reported once, critical, and nothing else from this check; the clean day stays at zero alerts. Planted and clean days from other seeds behave the same.
+12. Every level bound is tested on both sides, including revenue exactly on a bound.
+13. Each alert type is tested on hand-written input, together with the case just inside the rule that must stay quiet.
+14. The check does not run before `checks_from_day` or before `checks_after`, and says why.
+15. Missing or malformed subscription or commission files, and a bad level table, exit `2`.
+16. The level table in `config.toml` matches the transcription in `docs/joompulse-partner-rules.md`.
