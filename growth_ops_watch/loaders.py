@@ -95,6 +95,8 @@ def _read_csv(path: Path, required: list[str]) -> list[tuple[int, dict, str]]:
     rows = []
     for row in reader:
         line_no = reader.line_num  # header is line 1
+        if None in row or any(v is None for v in row.values()):
+            raise InputError(f"{path.name} line {line_no}: wrong number of columns: {lines[line_no - 1]!r}")
         rows.append((line_no, row, lines[line_no - 1]))
     return rows
 
