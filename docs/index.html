@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>growth-ops-watch: morning report for 2026-12-16</title>
+<style>
+:root { --ink: #1c2128; --muted: #5b6573; --line: #dde1e6; --bg: #ffffff; --soft: #f5f6f8;
+        --crit: #a4262c; --warn: #8a5a00; --ok: #2f6b3a; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+       font: 16px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+main { max-width: 920px; margin: 0 auto; padding: 28px 20px 48px; }
+.notice { font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line); padding-bottom: 12px; margin-bottom: 24px; }
+.notice strong { color: var(--ink); font-weight: 600; }
+.eyebrow { font-size: 13px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); margin: 0 0 6px; }
+h1 { font-size: 30px; line-height: 1.2; margin: 0 0 10px; letter-spacing: -.01em; }
+h2 { font-size: 21px; margin: 40px 0 12px; }
+h3 { font-size: 18px; margin: 0; line-height: 1.3; }
+p { margin: 0 0 12px; }
+.lede { font-size: 17px; color: var(--ink); max-width: 46em; }
+.stats { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 8px; }
+.stat { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; min-width: 130px; }
+.stat b { display: block; font-size: 22px; line-height: 1.2; }
+.stat span { font-size: 13px; color: var(--muted); }
+.stat.crit b { color: var(--crit); }
+.stat.warn b { color: var(--warn); }
+.card { border: 1px solid var(--line); border-left: 4px solid var(--crit); border-radius: 8px; padding: 18px 20px; margin: 14px 0; }
+.card-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.amount { font-size: 20px; font-weight: 700; color: var(--crit); white-space: nowrap; }
+.rank { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 4px; }
+.label { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); margin: 14px 0 4px; }
+.action { background: var(--soft); border-radius: 6px; padding: 10px 12px; margin: 0; }
+pre { background: var(--soft); border-radius: 6px; padding: 10px 12px; margin: 0; overflow-x: auto;
+      font: 12px/1.5 ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; white-space: pre; }
+.more { font-size: 13px; color: var(--muted); margin: 6px 0 0; }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); font-weight: 600; }
+td.num, th.num { text-align: right; white-space: nowrap; }
+.sev { font-size: 12px; font-weight: 700; }
+.sev.critical { color: var(--crit); }
+.sev.warning { color: var(--warn); }
+code { font: 13px ui-monospace, SFMono-Regular, Consolas, monospace; }
+.steps { padding-left: 20px; margin: 0; }
+.steps li { margin-bottom: 8px; }
+.links { display: grid; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); gap: 10px; padding: 0; list-style: none; }
+.links a { display: block; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; color: var(--ink); text-decoration: none; height: 100%; }
+.links a:hover { border-color: var(--muted); }
+.links small { display: block; color: var(--muted); }
+a { color: #1f4e8c; }
+footer { margin-top: 40px; padding-top: 14px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.wide { overflow-x: auto; }
+.print-only { display: none; }
+@media (max-width: 600px) {
+  main { padding: 20px 16px 40px; }
+  h1 { font-size: 24px; }
+  .card { padding: 14px 14px; }
+  .stat { flex: 1 1 40%; min-width: 0; }
+  .hide-narrow { display: none; }
+}
+@page { size: A4; margin: 8mm 10mm; }
+@media print {
+  body { font-size: 9.5px; line-height: 1.32; }
+  main { max-width: none; padding: 0; }
+  .notice { font-size: 9px; padding-bottom: 5px; margin-bottom: 8px; }
+  .eyebrow { font-size: 8.5px; margin-bottom: 2px; }
+  h1 { font-size: 17px; margin-bottom: 4px; }
+  h2 { font-size: 12px; margin: 8px 0 3px; }
+  h3 { font-size: 11px; }
+  .lede { font-size: 10px; margin-bottom: 4px; max-width: none; }
+  .stats { margin: 6px 0 2px; gap: 6px; }
+  .stat { padding: 3px 8px; min-width: 0; }
+  .stat b { font-size: 13px; }
+  .stat span { font-size: 8.5px; }
+  .card { padding: 5px 10px; margin: 5px 0; break-inside: avoid; }
+  .card-head { margin-bottom: 2px; }
+  .card p { margin-bottom: 2px; }
+  .amount { font-size: 12px; }
+  .rank { font-size: 8px; margin-bottom: 1px; }
+  .label { display: none; }
+  pre { margin-top: 3px; }
+  .action { padding: 2px 6px; margin-top: 3px; }
+  .action::before { content: "Action: "; font-weight: 600; }
+  pre { font-size: 7.2px; line-height: 1.32; padding: 3px 6px; white-space: pre-wrap; word-break: break-all; }
+  .more { font-size: 8px; margin-top: 2px; }
+  table { font-size: 8.5px; }
+  th, td { padding: 1.5px 5px; }
+  th { font-size: 7.5px; }
+  .sev { font-size: 8px; }
+  code { font-size: 8.5px; }
+  .steps { padding-left: 14px; }
+  .steps li { margin-bottom: 1px; }
+  .links { display: block; margin: 0; }
+  .links li { display: inline; }
+  .links li + li::before { content: " \00b7  "; color: var(--muted); }
+  .lower { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; }
+  .lower code { font-size: 7.5px; }
+  .levels-across td, .levels-across th { padding: 1.5px 3px; }
+  .links a { display: inline; border: 0; padding: 0; color: #1f4e8c; }
+  .links small { display: none; }
+  footer { margin-top: 5px; padding-top: 3px; font-size: 8px; }
+  .screen-only { display: none; }
+  span.print-only { display: inline; }
+  table.print-only { display: table; }
+  pre .extra { display: none; }
+  .levels-across th { width: 6%; }
+}
+</style></head><body><main>
+<p class="notice"><strong>Built as a work sample for the JoomPulse growth team.</strong> All data is invented: partners, coupons, subscriptions, payouts and amounts. Only the partner level table comes from the programme's public page, read on 2026-12-17.</p>
+<p class="eyebrow">growth-ops-watch &middot; morning report &middot; 2026-12-16 (sample day)</p>
+<h1>The 3 costliest commission errors in the November 2026 partner payouts: R$ 442.50</h1>
+<p class="lede">The watcher checked last month's partner commissions against the programme's level table, plus a day of n8n and Make runs and partner payouts. These are the most expensive commission errors it found, each with the rows that prove it and what to do. Every number below is the watcher's own output on the sample data.</p>
+<div class="stats">
+<div class="stat crit"><b>10</b><span>critical alerts</span></div>
+<div class="stat warn"><b>5</b><span>warnings</span></div>
+<div class="stat"><b>5</b><span>commission alerts</span></div>
+<div class="stat"><b>R$ 532.50</b><span>commission paid wrong or not paid</span></div>
+</div>
+<section class="card" id="top1">
+<div class="rank">1 of 3 &middot; critical &middot; <code>partner_commissions</code></div>
+<div class="card-head">
+<h3>Partner PARC-05: should have moved up a level</h3>
+<span class="amount">R$ 207.50</span>
+</div>
+<p>November 2026 was paid at level 4 (30%), but the partner had already reached level 5 (35%). Revenue from this partner&#x27;s subscribers before November 2026: R$ 40,750.00, which is level 5 (35%). Underpaid by R$ 207.50 on 9 line(s), and the level 5 prize is due.</p>
+<p class="label">Evidence</p>
+<pre>Revenue from this partner&#x27;s subscribers before November 2026: R$ 40,750.00, which is level 5 (35%).
+level 5 starts at R$ 40,000.00 (config [partner_commissions] levels)
+partner_commissions_paid.csv line 46: CM-202611-PARC-05,PARC-05,2026-11,SUB-0501,500.00,4,0.30,150.00,2026-12-05T12:00:00Z<span class="extra">
+partner_commissions_paid.csv line 47: CM-202611-PARC-05,PARC-05,2026-11,SUB-0502,500.00,4,0.30,150.00,2026-12-05T12:00:00Z</span></pre>
+<p class="more"><span class="screen-only">8 more line(s) in the <a href="../examples/2026-12-16.html">full report</a>.</span><span class="print-only">9 more line(s) in the full report, examples/2026-12-16.html.</span></p>
+<p class="label">Action</p>
+<p class="action">Pay the R$ 207.50 difference with the next payout and update the partner&#x27;s level in the dashboard. The partner dashboard shows how far they are from the next level, so they may already have seen it.</p>
+</section>
+<section class="card" id="top2">
+<div class="rank">2 of 3 &middot; critical &middot; <code>partner_commissions</code></div>
+<div class="card-head">
+<h3>Partner PARC-08: commission on a subscription that paid nothing</h3>
+<span class="amount">R$ 125.00</span>
+</div>
+<p>Paid R$ 125.00 of commission for November 2026 on 1 subscription(s) that were not charged that month: SUB-0803 was cancelled on 2026-10-18. The programme pays only while the customer is a subscriber.</p>
+<p class="label">Evidence</p>
+<pre>partner_commissions_paid.csv line 66: CM-202611-PARC-08,PARC-08,2026-11,SUB-0803,500.00,3,0.25,125.00,2026-12-05T12:00:00Z
+subscriptions.json subscription SUB-0803: partner=PARC-08 coupon=CUPOM-08 customer=CLI-25190 plan=Ultra R$ 500.00/month status=cancelled started_on=2026-03-05 cancelled_on=2026-10-18
+(Rules as read from https://br.joompulse.com/jp-programa-parceiros/ on 2026-12-17.)</pre>
+<p class="label">Action</p>
+<p class="action">Take it off the next payout (tell the partner first, with the cancellation date) and check why the cancellation did not reach the commission run.</p>
+</section>
+<section class="card" id="top3">
+<div class="rank">3 of 3 &middot; critical &middot; <code>partner_commissions</code></div>
+<div class="card-head">
+<h3>Partner PARC-07: wrong level applied</h3>
+<span class="amount">R$ 110.00</span>
+</div>
+<p>November 2026 was paid as level 5 at 35% on 3 line(s). Revenue from this partner&#x27;s subscribers before November 2026: R$ 8,900.00, which is level 3 (25%). Overpaid by R$ 110.00.</p>
+<p class="label">Evidence</p>
+<pre>Revenue from this partner&#x27;s subscribers before November 2026: R$ 8,900.00, which is level 3 (25%).
+partner_commissions_paid.csv line 61: CM-202611-PARC-07,PARC-07,2026-11,SUB-0701,300.00,5,0.35,105.00,2026-12-05T12:00:00Z
+partner_commissions_paid.csv line 62: CM-202611-PARC-07,PARC-07,2026-11,SUB-0702,300.00,5,0.35,105.00,2026-12-05T12:00:00Z<span class="extra">
+partner_commissions_paid.csv line 63: CM-202611-PARC-07,PARC-07,2026-11,SUB-0703,500.00,5,0.35,175.00,2026-12-05T12:00:00Z</span></pre>
+<p class="more"><span class="screen-only">1 more line(s) in the <a href="../examples/2026-12-16.html">full report</a>.</span><span class="print-only">2 more line(s) in the full report, examples/2026-12-16.html.</span></p>
+<p class="label">Action</p>
+<p class="action">Check how the level was set for this partner (a manual override, or revenue counted from another partner). Correct the level, then settle the difference on the next payout.</p>
+</section>
+<div class="lower"><div>
+<h2>Also in this morning's report (12)</h2>
+<div class="wide"><table><tr><th>Severity</th><th class="hide-narrow">Check</th><th>About</th><th class="num">At stake</th></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>consecutive_failures</code></td><td>Marketplace stock sync (n8n)</td><td class="num">&ndash;</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>missing_runs</code></td><td>Shopee orders import (make)</td><td class="num">&ndash;</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>duplicate_payout</code></td><td>payout PO-20261216-007 (partner P-1007)</td><td class="num">763.67 USD</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>payout_unmatched</code></td><td>payout PO-20261216-015 (partner P-1015)</td><td class="num">1,840.00 USD</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>daily_total_mismatch</code></td><td>daily payout total (USD)</td><td class="num">66.90 USD</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>coupon CUPOM-09</td><td class="num">&ndash;</td></tr>
+<tr><td class="sev critical">CRITICAL</td><td class="hide-narrow"><code>partner_commissions</code></td><td>partner PARC-11, 2026-11: commission not paid</td><td class="num">R$ 90.00</td></tr>
+<tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>consecutive_failures</code></td><td>Mercado Livre listings refresh (make)</td><td class="num">&ndash;</td></tr>
+<tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>missing_runs</code></td><td>Seller signups to CRM (n8n)</td><td class="num">&ndash;</td></tr>
+<tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>slow_run</code></td><td>Seller signups to CRM (n8n)</td><td class="num">&ndash;</td></tr>
+<tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>payout_unmatched</code></td><td>payout PO-20261216-022 (partner P-1022)</td><td class="num">88.00 USD</td></tr>
+<tr><td class="sev warning">WARNING</td><td class="hide-narrow"><code>payout_unmatched</code></td><td>transaction TX-9000500 (partner P-1041)</td><td class="num">320.00 USD</td></tr>
+</table></div>
+<p class="more">Payout amounts are in USD and commissions in BRL, so they are not ranked together. Alerts about runs (a failing or silent flow) have no amount.</p>
+</div><div>
+<h2>The level table it checks against</h2>
+<p>From <a href="https://br.joompulse.com/jp-programa-parceiros/">https://br.joompulse.com/jp-programa-parceiros/</a>, read on 2026-12-17. Where the page is open to more than one reading, the check takes the one that accuses least; each choice is listed in <a href="joompulse-partner-rules.md">the transcription</a>.</p>
+<div class="wide screen-only"><table><tr><th>Level</th><th class="num">Revenue generated from</th><th class="num">Commission</th></tr>
+<tr><td>1</td><td class="num">R$ 0.00</td><td class="num">20%</td></tr>
+<tr><td>2</td><td class="num">R$ 6,000.00</td><td class="num">20%</td></tr>
+<tr><td>3</td><td class="num">R$ 6,000.00</td><td class="num">25%</td></tr>
+<tr><td>4</td><td class="num">R$ 15,000.00</td><td class="num">30%</td></tr>
+<tr><td>5</td><td class="num">R$ 40,000.00</td><td class="num">35%</td></tr>
+<tr><td>6</td><td class="num">R$ 100,000.00</td><td class="num">40%</td></tr>
+<tr><td>7</td><td class="num">R$ 250,000.00</td><td class="num">45%</td></tr>
+<tr><td>8</td><td class="num">R$ 500,000.00</td><td class="num">50%</td></tr>
+<tr><td>9</td><td class="num">R$ 1,000,000.00</td><td class="num">50%</td></tr>
+</table></div>
+<table class="print-only levels-across"><tr><th>Level</th><td class="num">1</td><td class="num">2</td><td class="num">3</td><td class="num">4</td><td class="num">5</td><td class="num">6</td><td class="num">7</td><td class="num">8</td><td class="num">9</td></tr><tr><th>From</th><td class="num">R$ 0</td><td class="num">R$ 6,000</td><td class="num">R$ 6,000</td><td class="num">R$ 15,000</td><td class="num">R$ 40,000</td><td class="num">R$ 100,000</td><td class="num">R$ 250,000</td><td class="num">R$ 500,000</td><td class="num">R$ 1,000,000</td></tr><tr><th>Rate</th><td class="num">20%</td><td class="num">20%</td><td class="num">25%</td><td class="num">30%</td><td class="num">35%</td><td class="num">40%</td><td class="num">45%</td><td class="num">50%</td><td class="num">50%</td></tr></table>
+<p class="more">Level 1 has no bound on the page; R$ 0.00 is ours. Levels 1 and 2 pay the same 20%; the higher one adds a prize. Levels 2 and 3 both start at R$ 6,000.00, as on the page. Levels 8 and 9 pay the same 50%; the higher one adds a prize.</p>
+<h2>How it works</h2>
+<ol class="steps">
+<li><strong>Reads the exports.</strong> n8n executions (from the API or a file), Make scenario logs, the payouts the app calculated, the processor statement, the subscriptions export and the commission lines paid.</li>
+<li><strong>Runs 7 checks.</strong> Failing or silent flows, slow runs, payouts paid twice or not at all, daily totals that do not add up, and commissions against the level table: wrong level, missed level-up, commission on a cancelled subscription, a coupon on two partners, commission not paid.</li>
+<li><strong>Writes the morning report.</strong> One alert per problem, with the source rows behind it and a suggested action. Exit code 1 on anything critical, so a scheduler or n8n can page someone.</li>
+<li><strong>Stays quiet on noise.</strong> A partner exactly on a level bound, a subscription cancelled after its last charge, a failure fixed by a retry: the tests check that none of these alert.</li>
+</ol>
+<h2>Read the code</h2>
+<ul class="links">
+<li><a href="../SPEC.md">SPEC.md<small>Problem, every check, acceptance criteria</small></a></li>
+<li><a href="../growth_ops_watch/checks.py">checks.py<small>The checks, commissions included</small></a></li>
+<li><a href="../tests/">tests/<small>Planted failures, level bounds, clean days</small></a></li>
+<li><a href="../examples/2026-12-16.html">Full report<small>All 15 alerts with every evidence row</small></a></li>
+<li><a href="joompulse-partner-rules.md">Partner rules<small>Transcription and the readings chosen</small></a></li>
+<li><a href="../README.md">README<small>How to run it, and a live n8n run</small></a></li>
+</ul>
+</div></div>
+<footer>
+Generated by <code>scripts/build_demo_page.py</code> from the watcher's run on <code>data/</code> for 2026-12-16 (10 critical, 5 warning, exit code 1). All data is invented except the level table.
+</footer>
+</main></body></html>
